@@ -22,6 +22,7 @@ unsigned long       verzendIntervalMs = DEFAULT_VERZEND_INTERVAL_MS;
 unsigned long       sensorIntervalMs  = 30000;                        // wordt berekend uit het verzendinterval
 int                 samplesPerUpload  = 4;                            // wordt berekend uit het verzendinterval
 const unsigned long snoozeMs          = 10000;                        // na knop 1: 10 s stil
+const unsigned long alarmGraceMs      = 60000;                        // 60 s om het alarm te annuleren, daarna pas melding naar de website
 const unsigned long alarmPostMinGapMs = 10000;                        // min. tijd tussen alarm-posts
 const unsigned long debounceDelay     = 50;
 
@@ -37,8 +38,9 @@ ScioSense_ENS160 ens160(ENS160_I2CADDR_1);
 #define ENS_INT_PIN    7
 #define LED_BLAUW_PIN  4
 #define LED_GROEN_PIN  5
-#define BUTTON1_PIN    16   // Knop 1: alarm uit (10 s snooze) / handmatig alarm aan
-#define BUTTON2_PIN    15   // Knop 2: online / lokale modus
+#define BUTTON1_PIN    16   // Knop 1: annuleren (alarm 10 s stil + muziek stoppen)
+#define BUTTON2_PIN    15   // Knop 2: willekeurig liedje starten (niet tijdens een alarm, zet nooit een alarm aan)
+                            // Knop 1 + 2 samen: wifi aan/uit (online / lokale modus)
 
 #define DHT_SDA_PIN 8
 #define DHT_SCL_PIN 9
@@ -49,9 +51,11 @@ ScioSense_ENS160 ens160(ENS160_I2CADDR_1);
 HardwareSerial mp3Serial(1);
 DFRobotDFPlayerMini dfPlayer;
 const int totaalAantalLiedjes = 14; 
+const int ALARM_VOLUME = 25;   // alarm altijd op maximaal volume (DFPlayer: 0-30), los van het dashboard
 
 unsigned long lastSongStart = 0;
-const unsigned long songIntervalMs = 60000; // Elke 60 seconden een nieuw willekeurig liedje bij een actief alarm
+const unsigned long songIntervalMs = 300000; // Vangnet: als de melder 'liedje klaar' mist, start na 5 min toch het volgende liedje
+bool liedjeKlaar = false;                    // DFPlayer meldde dat het liedje is afgelopen
 
 // Sensorstatus
 int co2AlarmThreshold = DEFAULT_CO2_ALARM_THRESHOLD;
@@ -81,11 +85,16 @@ bool vorigeAlarmSituatie = false;
 bool alarmEventPending = false;    
 unsigned long lastAlarmPost = 0;
 bool alarmPostedBefore = false;
+unsigned long alarmStartTijd = 0;  // begin van de huidige alarmperiode (muziek klinkt)
+bool alarmGemeld = false;          // 60 s voorbij zonder annuleren -> website krijgt het alarm
 
 // Muziek & Volume
 bool remoteMusic = false;
+bool remoteGeannuleerd = false;   // dashboard-muziek is met knop 1 geannuleerd
+bool localMusic = false;          // liedje gestart met knop 2 (geen alarm!)
 bool musicStarted = false;
 int gekozenLiedje = 0;
+int laatsteLiedje = 0;   // om niet twee keer hetzelfde liedje achter elkaar te kiezen
 int vorigGekozenLiedje = -1; 
 int huidigVolume = 25;
 int vorigVolume = -1;
@@ -97,6 +106,14 @@ int   sampleCount = 0;
 int   tickCount = 0;     
 
 unsigned long previousSensorMillis = 0;
+
+// Knop-status (moet vóór de eerste functie staan, anders ziet de Arduino-IDE het type niet)
+struct Knop {
+  uint8_t pin;
+  bool stabiel;
+  bool laatsteRuw;
+  unsigned long wijziging;
+};
 
 // Rekent uit hoe vaak er gemeten wordt (max. 30 s tussen metingen)
 void stelVerzendIntervalIn(unsigned long ms) {
@@ -113,7 +130,7 @@ void stelVerzendIntervalIn(unsigned long ms) {
 
 // HTTPS-client
 WiFiClientSecure secureClient;
-const char* serverUrl = "https://brand-melder-vfva.onrender.com/api.php";
+const char* serverUrl = "https://brand-melder.onrender.com/api.php";  
 
 // Root-certificaten om te controleren dat we echt met onze server praten
 // (GTS Root R4 = Render nu, GTS Root R1 en ISRG Root X1 = reserve)
@@ -272,6 +289,7 @@ void setMelderAan(bool aan) {
   if (!aan) {
     manualAlarm = false;
     snoozeActive = false;
+    localMusic = false;
     dfPlayer.pause(); 
   }
 }
@@ -321,15 +339,16 @@ bool postJson(const String& body) {
     if (response.indexOf("\"muziek\":true") != -1) {
       if (!remoteMusic) {
         remoteMusic = true;
+        remoteGeannuleerd = false;
         musicStarted = false;
       }
     }
     else if (response.indexOf("\"muziek\":false") != -1) {
-      remoteMusic = false;
-      musicStarted = false;
-
-      if (!alarmAan) {
-        dfPlayer.pause();
+      if (remoteMusic) {   // alleen stoppen op het moment dat het dashboard de muziek uitzet
+        remoteMusic = false;
+        remoteGeannuleerd = false;
+        musicStarted = false;
+        if (!alarmAan && !localMusic) dfPlayer.pause();
       }
     }
 
@@ -354,7 +373,7 @@ bool postJson(const String& body) {
       if (einde < 0) einde = response.indexOf('}', begin);
       huidigVolume = response.substring(begin, einde).toInt();
 
-      if (huidigVolume != vorigVolume) {
+      if (huidigVolume != vorigVolume && !alarmAan) {   // tijdens een alarm blijft het volume maximaal
         if (huidigVolume >= 0 && huidigVolume <= 30) {
           dfPlayer.volume(huidigVolume);
           vorigVolume = huidigVolume;
@@ -445,10 +464,71 @@ void uploadAverage() {
 }
 
 void playRandomSong() {
-  int willekeurigNummer = random(1, totaalAantalLiedjes + 1);
+  int willekeurigNummer;
+  do {
+    willekeurigNummer = random(1, totaalAantalLiedjes + 1);
+  } while (willekeurigNummer == laatsteLiedje && totaalAantalLiedjes > 1);
+  laatsteLiedje = willekeurigNummer;
+  lastSongStart = millis();
+  liedjeKlaar = false;
   dfPlayer.play(willekeurigNummer);
   Serial.print(">>> [MP3] Willekeurig liedje gestart: ");
   Serial.println(willekeurigNummer);
+}
+
+// ---------- KNOPPEN ----------
+// Geeft true zolang de knop (ontdenderd) ingedrukt is
+bool leesKnop(Knop& k, unsigned long now) {
+  bool ruw = (digitalRead(k.pin) == LOW);
+  if (ruw != k.laatsteRuw) {
+    k.laatsteRuw = ruw;
+    k.wijziging = now;
+  }
+  if (now - k.wijziging >= debounceDelay) k.stabiel = ruw;
+  return k.stabiel;
+}
+
+// Knop 1 + 2: wifi aan/uit
+void wifiWissel() {
+  onlineModus = !onlineModus;
+  if (!onlineModus) {
+    Serial.println(">>> [KNOP 1+2] LOKALE MODUS (WiFi uit).");
+    if (WiFi.status() == WL_CONNECTED) sendPing("lokaal");   // dashboard laten weten
+    WiFi.disconnect(true);
+    WiFi.mode(WIFI_OFF);
+    internetVerbonden = false;
+  } else {
+    Serial.println(">>> [KNOP 1+2] Online modus. Verbinden met WiFi...");
+    WiFi.mode(WIFI_STA);
+    WiFi.begin();
+    unsigned long startConnect = millis();
+    while (WiFi.status() != WL_CONNECTED && millis() - startConnect < 5000) delay(100);
+    internetVerbonden = (WiFi.status() == WL_CONNECTED);
+    if (internetVerbonden) sendPing("online");
+  }
+}
+
+// Knop 1 alleen: annuleren. Alarm 10 s stil en alle muziek stoppen.
+void knop1Annuleer() {
+  Serial.println(">>> [KNOP 1] Annuleren.");
+  if (alarmAan) {
+    snoozeActive = true;            // alarm blijft 10 s uit, komt daarna terug als de waarde nog te hoog is
+    snoozeStart = millis();
+  }
+  localMusic = false;
+  if (remoteMusic) remoteGeannuleerd = true;   // dashboard-muziek niet automatisch herstarten
+  dfPlayer.pause();
+}
+
+// Knop 2 alleen: willekeurig liedje. Zet GEEN alarm aan, alleen muziek.
+void knop2Muziek() {
+  if (alarmAan) {
+    Serial.println(">>> [KNOP 2] Geblokkeerd: er gaat een alarm af.");
+    return;
+  }
+  Serial.println(">>> [KNOP 2] Willekeurig liedje (geen alarm).");
+  localMusic = true;
+  playRandomSong();
 }
 
 void setup() {
@@ -518,47 +598,25 @@ void setup() {
 void loop() {
   unsigned long now = millis();
 
-  // --- KNOP 1 ---
-  static bool b1Prev = HIGH;
-  static unsigned long lastB1 = 0;
-  bool b1 = digitalRead(BUTTON1_PIN);
-  if (melderAan && b1 == LOW && b1Prev == HIGH && now - lastB1 > debounceDelay) {
-    lastB1 = now;
-    if (alarmAan) {
-      manualAlarm = false;
-      snoozeActive = true;
-      snoozeStart = now;
-      dfPlayer.pause(); 
-      Serial.println(">>> [KNOP] Alarm gedempt (snooze).");
-    } else {
-      manualAlarm = true;
-      Serial.println(">>> [KNOP] Handmatig alarm geactiveerd!");
-    }
-  }
-  b1Prev = b1;
+  // --- KNOPPEN ---
+  // Knop 1 alleen: annuleren | Knop 2 alleen: willekeurig liedje | Knop 1 + 2: wifi aan/uit
+  // Een losse knop werkt bij het loslaten, zodat een combinatie niet per ongeluk ook een losse actie start.
+  static Knop knop1 = {BUTTON1_PIN, false, false, 0};
+  static Knop knop2 = {BUTTON2_PIN, false, false, 0};
+  static bool vorige1 = false, vorige2 = false, combo = false;
 
-  // --- KNOP 2 ---
-  static bool b2Prev = HIGH;
-  static unsigned long lastB2 = 0;
-  bool b2 = digitalRead(BUTTON2_PIN);
-  if (b2 == LOW && b2Prev == HIGH && now - lastB2 > debounceDelay) {
-    lastB2 = now;
-    onlineModus = !onlineModus;
-    if (!onlineModus) {
-      if (WiFi.status() == WL_CONNECTED) sendPing("lokaal");   
-      WiFi.disconnect(true);
-      WiFi.mode(WIFI_OFF);
-      internetVerbonden = false;
-    } else {
-      WiFi.mode(WIFI_STA);
-      WiFi.begin();
-      unsigned long startConnect = millis();
-      while (WiFi.status() != WL_CONNECTED && millis() - startConnect < 5000) delay(100);
-      internetVerbonden = (WiFi.status() == WL_CONNECTED);
-      if (internetVerbonden) sendPing("online");
-    }
+  bool k1 = leesKnop(knop1, now);
+  bool k2 = leesKnop(knop2, now);
+
+  if (k1 && k2 && !combo) {
+    combo = true;
+    wifiWissel();
   }
-  b2Prev = b2;
+  if (!k1 && vorige1 && !combo) knop1Annuleer();
+  if (!k2 && vorige2 && !combo) knop2Muziek();
+  if (!k1 && !k2) combo = false;
+  vorige1 = k1;
+  vorige2 = k2;
 
   if (ensInterruptTriggered) {
     ensInterruptTriggered = false;
@@ -583,20 +641,56 @@ void loop() {
 
   // --- ALARMSITUATIE BEPALEN ---
   bool overDrempel = co2Hoog || tempHoog;
-  bool alarmSituatie = melderAan && (overDrempel || manualAlarm);   
-  bool nieuwAlarmAan = melderAan && ((overDrempel && !snoozeActive) || manualAlarm);
+  bool nieuwAlarmAan = melderAan && overDrempel && !snoozeActive;   // alarmmuziek: je hoort het meteen
+
+  // Nieuwe alarmperiode: vanaf nu 60 s om te annuleren met knop 1
+  if (nieuwAlarmAan && !alarmAan) {
+    alarmStartTijd = now;
+    dfPlayer.volume(ALARM_VOLUME);   // altijd luid, ook als het dashboard-volume laag staat
+    Serial.println(">>> [ALARM] Alarm! Je hebt 60 s om te annuleren met knop 1.");
+  }
+  // Niet geannuleerd binnen 60 s: nu pas melden aan de website
+  if (nieuwAlarmAan && !alarmGemeld && now - alarmStartTijd >= alarmGraceMs) {
+    alarmGemeld = true;
+    Serial.println(">>> [ALARM] Niet geannuleerd: alarm wordt naar de website gestuurd.");
+  }
+  if (!melderAan || !overDrempel) alarmGemeld = false;   // alarm voorbij
+  bool alarmSituatie = alarmGemeld;                      // dit gaat naar de website
+
+  // Alarm net afgelopen of geannuleerd: alarmmuziek stoppen, daarna mag dashboard-muziek weer
+  if (alarmAan && !nieuwAlarmAan) {
+    dfPlayer.pause();
+    dfPlayer.volume(huidigVolume);   // volume van het dashboard weer terugzetten
+    musicStarted = false;
+    vorigGekozenLiedje = -1;
+  }
+
+  // DFPlayer laat weten wanneer een liedje is afgelopen
+  if (dfPlayer.available()) {
+    if (dfPlayer.readType() == DFPlayerPlayFinished && now - lastSongStart > 2000) {   // 2 s: dubbele meldingen negeren
+      liedjeKlaar = true;
+    }
+  }
 
   // ===== ALARM =====
   if (nieuwAlarmAan) {
-    if (!alarmAan || (now - lastSongStart >= songIntervalMs)) {
+    // Nieuw liedje bij het begin van het alarm en telkens als het vorige liedje is afgelopen
+    if (!alarmAan || liedjeKlaar || (now - lastSongStart >= songIntervalMs)) {
       playRandomSong();
+      localMusic = false;
+      liedjeKlaar = false;
       lastSongStart = now;
+      Serial.println(">>> [ALARM] Volgend alarmliedje gestart.");
     }
   }
   // ===== MUZIEK VIA WEBSITE =====
-  else if (remoteMusic) {
+  else if (remoteMusic && !remoteGeannuleerd) {
     if (gekozenLiedje > 0 && gekozenLiedje != vorigGekozenLiedje) {
       dfPlayer.play(gekozenLiedje);
+      laatsteLiedje = gekozenLiedje;
+      lastSongStart = now;
+      liedjeKlaar = false;
+      localMusic = false;
       vorigGekozenLiedje = gekozenLiedje;
       musicStarted = true;
       
@@ -605,7 +699,30 @@ void loop() {
     }
     else if (!musicStarted) {
       playRandomSong();
+      localMusic = false;
       musicStarted = true;
+    }
+    // Liedje afgelopen: handmatig gekozen -> volgend nummer, willekeurig -> ander willekeurig liedje
+    else if (liedjeKlaar) {
+      liedjeKlaar = false;
+      if (gekozenLiedje > 0) {
+        int volgend = (laatsteLiedje % totaalAantalLiedjes) + 1;   // na het laatste liedje weer bij 1 beginnen
+        dfPlayer.play(volgend);
+        laatsteLiedje = volgend;
+        lastSongStart = now;
+        Serial.print(">>> [MP3] Volgend liedje: ");
+        Serial.println(volgend);
+      } else {
+        playRandomSong();
+      }
+    }
+  }
+  // ===== MUZIEK VIA KNOP 2 (geen alarm) =====
+  else if (localMusic) {
+    musicStarted = false;
+    if (liedjeKlaar) {      // liedje afgelopen: een ander willekeurig liedje, tot je knop 1 indrukt
+      liedjeKlaar = false;
+      playRandomSong();
     }
   }
   // ===== ALLES UIT =====
@@ -615,6 +732,7 @@ void loop() {
       Serial.println(">>> [MP3] Muziek gestopt.");
     }
     musicStarted = false;
+    liedjeKlaar = false;
   }
   
   alarmAan = nieuwAlarmAan;
