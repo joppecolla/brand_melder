@@ -1,7 +1,6 @@
 <?php
 header('Content-Type: application/json; charset=utf-8');
 error_reporting(E_ALL & ~E_WARNING & ~E_DEPRECATED);
-date_default_timezone_set('Europe/Brussels');   // anders staat de tijd in de mail op UTC (1-2 uur te vroeg)
 
 $host = getenv('NEON_HOST');
 $db   = getenv('NEON_DB');
@@ -50,10 +49,7 @@ function bedieningVan(PDO $pdo, ?string $melderId, array $old): array {
 function stuurAlarmMail(string $onderwerp, string $bericht): void {
     $apiKey = getenv('RESEND_API_KEY');
     $ontvanger = getenv('ALARM_EMAIL');
-    if (!$apiKey || !$ontvanger) {
-        error_log('Alarmmail NIET verstuurd: RESEND_API_KEY of ALARM_EMAIL ontbreekt in de Render-omgevingsvariabelen.');
-        return;
-    }
+    if (!$apiKey || !$ontvanger) return;
 
     // Strakke HTML-layout met alarm, noodstappen, noodnummer en reclame (zonder knop)
     $htmlInhoud = '
@@ -120,15 +116,10 @@ function stuurAlarmMail(string $onderwerp, string $bericht): void {
     curl_setopt($ch, CURLOPT_TIMEOUT, 5);
     $response = curl_exec($ch);
     $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-    $curlFout = curl_error($ch);
     curl_close($ch);
 
-    if ($response === false || $httpCode === 0) {
-        error_log('Alarmmail NIET verstuurd: Resend niet bereikbaar (' . $curlFout . ')');
-    } elseif ($httpCode >= 400) {
-        error_log("Alarmmail NIET verstuurd: Resend fout ($httpCode): " . $response);
-    } else {
-        error_log("Alarmmail verstuurd (Resend HTTP $httpCode)");
+    if ($httpCode >= 400) {
+        error_log("Resend mail fout ($httpCode): " . $response);
     }
 }
 // GET = status en CO2-drempel opvragen (admin-pagina of ESP)
