@@ -276,9 +276,33 @@ try {
     if ($heeftMeting) {
         $stap = 'meting opslaan';
         $pdo->exec("ALTER TABLE sensor_data ADD COLUMN IF NOT EXISTS melder_id text");
-        $pdo->prepare("INSERT INTO sensor_data (melder_id, temperatuur, co2, batterij, alarm, gedempt) VALUES (?, ?, ?, ?, CAST(? AS boolean), CAST(? AS boolean))")
-            ->execute([$melderId, (float)$in['temperatuur'], (int)$in['co2'], (int)($in['batterij'] ?? 100),
-                       $alarm ? 'true' : 'false', $gedempt ? 'true' : 'false']);
+        $pdo->exec("ALTER TABLE sensor_data ADD COLUMN IF NOT EXISTS luchtvochtigheid real");
+        $pdo->exec("ALTER TABLE sensor_data ADD COLUMN IF NOT EXISTS mq2_raw integer");
+        $pdo->exec("ALTER TABLE sensor_data ADD COLUMN IF NOT EXISTS mq2_spanning real");
+
+        $luchtvochtigheid = (isset($in['luchtvochtigheid']) && is_numeric($in['luchtvochtigheid']))
+            ? (float)$in['luchtvochtigheid']
+            : null;
+        $mq2Raw = (isset($in['mq2_raw']) && is_numeric($in['mq2_raw']))
+            ? (int)$in['mq2_raw']
+            : null;
+        $mq2Spanning = (isset($in['mq2_spanning']) && is_numeric($in['mq2_spanning']))
+            ? (float)$in['mq2_spanning']
+            : null;
+
+        $pdo->prepare("INSERT INTO sensor_data (melder_id, temperatuur, luchtvochtigheid, co2, mq2_raw, mq2_spanning, batterij, alarm, gedempt)
+                       VALUES (?, ?, ?, ?, ?, ?, ?, CAST(? AS boolean), CAST(? AS boolean))")
+            ->execute([
+                $melderId,
+                (float)$in['temperatuur'],
+                $luchtvochtigheid,
+                (int)$in['co2'],
+                $mq2Raw,
+                $mq2Spanning,
+                (int)($in['batterij'] ?? 100),
+                $alarm ? 'true' : 'false',
+                $gedempt ? 'true' : 'false'
+            ]);
     }
 
     $stap = 'meldingen opslaan';
