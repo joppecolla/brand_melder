@@ -122,9 +122,11 @@ function stuurAlarmMail(string $onderwerp, string $bericht): void {
         error_log("Resend mail fout ($httpCode): " . $response);
     }
 }
-// GET = status en CO2-drempel opvragen (admin-pagina of ESP)
+
+// GET = status en drempels opvragen (admin-pagina of ESP)
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     try {
+        $pdo->exec("ALTER TABLE melder_status ADD COLUMN IF NOT EXISTS mq2_alarm_threshold real NOT NULL DEFAULT 2.0");
         $r = $pdo->query("SELECT * FROM melder_status WHERE id = 1")->fetch(PDO::FETCH_ASSOC);
     } catch (Throwable $e) {
         error_log('api.php GET: ' . $e->getMessage());
@@ -144,6 +146,7 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
         'gekozen_liedje' => (int)($r['gekozen_liedje'] ?? 0),
         'volume' => (int)($r['volume'] ?? 25),
         'co2_drempel' => (int)$r['co2_alarm_threshold'],
+        'mq2_drempel' => (float)($r['mq2_alarm_threshold'] ?? 2.0),
         'verzend_interval' => (int)($r['verzend_interval'] ?? 120)
     ]);
     exit;
@@ -257,9 +260,39 @@ if (($in['actie'] ?? '') === 'co2_drempel_inst') {
     exit;
 }
 
+// Admin-pagina: MQ-2 alarmdrempel instellen (in V)
+if (($in['actie'] ?? '') === 'mq2_drempel_inst') {
+    session_start();
+    if (empty($_SESSION['is_admin'])) {
+        http_response_code(403);
+        echo json_encode(['ok' => false, 'fout' => 'Alleen admins mogen dit wijzigen.']);
+        exit;
+    }
+    $w = $in['mq2_drempel'] ?? null;
+    if (!is_numeric($w) || (float)$w < 0.05 || (float)$w > 5.0) {
+        http_response_code(400);
+        echo json_encode(['ok' => false, 'fout' => 'Geef een waarde tussen 0.05 en 5.0 V in.']);
+        exit;
+    }
+    try {
+        $pdo->exec("ALTER TABLE melder_status ADD COLUMN IF NOT EXISTS mq2_alarm_threshold real NOT NULL DEFAULT 2.0");
+        $st = $pdo->prepare("UPDATE melder_status SET mq2_alarm_threshold = ? WHERE id = 1");
+        $st->execute([(float)$w]);
+        if ($st->rowCount() === 0) { throw new RuntimeException('melder_status heeft geen rij met id = 1'); }
+        meld($pdo, 'MQ-2 alarmwaarde ingesteld op ' . round((float)$w, 2) . ' V', 'info');
+        echo json_encode(['ok' => true, 'mq2_drempel' => (float)$w]);
+    } catch (Throwable $e) {
+        error_log('api.php mq2_drempel: ' . $e->getMessage());
+        http_response_code(500);
+        echo json_encode(['ok' => false, 'fout' => 'server', 'detail' => $e->getMessage()]);
+    }
+    exit;
+}
+
 $stap = 'start';
 try {
     $stap = 'melder_status lezen';
+    $pdo->exec("ALTER TABLE melder_status ADD COLUMN IF NOT EXISTS mq2_alarm_threshold real NOT NULL DEFAULT 2.0");
     $old = $pdo->query("SELECT * FROM melder_status WHERE id = 1")->fetch(PDO::FETCH_ASSOC);
     if (!$old) { throw new RuntimeException('melder_status heeft geen rij met id = 1'); }
 
@@ -321,6 +354,7 @@ try {
     if ($alarm && !$oudAlarm) {
         if ($reden === 'co2')                 $tekst = 'CO₂ te hoog' . ($heeftMeting ? ': ' . (int)$in['co2'] . ' ppm' : '');
         elseif ($reden === 'temperatuur')   $tekst = 'Temperatuur te hoog' . ($heeftMeting ? ': ' . round((float)$in['temperatuur'], 1) . ' °C' : '');
+        elseif ($reden === 'mq2')           $tekst = 'Rook / gas gedetecteerd (MQ-2)' . ((isset($in['mq2_spanning']) && is_numeric($in['mq2_spanning'])) ? ': ' . round((float)$in['mq2_spanning'], 2) . ' V' : '');
         elseif ($reden === 'handmatig')     $tekst = 'Handmatig alarm op de melder';
         else                                  $tekst = 'Alarm op de melder';
         
@@ -346,7 +380,6 @@ try {
         meld($pdo, $apparaatAan ? 'Melder ingeschakeld' : 'Melder uitgeschakeld', 'info', $melderId);
     }
 
-
     $stap = 'melder_status bijwerken';
     $pdo->prepare("UPDATE melder_status SET laatste_contact = now(), apparaat_modus = ?, apparaat_aan = CAST(? AS boolean),
                     alarm_actief = CAST(? AS boolean), alarm_gedempt = CAST(? AS boolean), alarm_reden = ? WHERE id = 1")
@@ -370,7 +403,7 @@ try {
             ->execute([$melderId, $status, $alarm ? 'true' : 'false', $gedempt ? 'true' : 'false', $reden, $apparaatAan ? 'true' : 'false']);
     }
 
-    // Antwoord terugsturen naar de ESP32 (inclusief volume en gekozen liedje)
+    // Antwoord terugsturen naar de ESP32 (inclusief volume, gekozen liedje en drempels)
     $stap = 'bediening lezen';
     $old = bedieningVan($pdo, $melderId, $old);
     echo json_encode([
@@ -380,6 +413,7 @@ try {
         'gekozen_liedje' => (int)($old['gekozen_liedje'] ?? 0),
         'volume' => (int)($old['volume'] ?? 25),
         'co2_drempel' => (int)($old['co2_alarm_threshold'] ?? 1000),
+        'mq2_drempel' => (float)($old['mq2_alarm_threshold'] ?? 2.0),
         'verzend_interval' => (int)($old['verzend_interval'] ?? 120)
     ]);
 
