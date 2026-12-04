@@ -46,10 +46,46 @@ function bedieningVan(PDO $pdo, ?string $melderId, array $old): array {
     return array_merge($old, $st->fetch(PDO::FETCH_ASSOC));
 }
 
-function stuurAlarmMail(string $onderwerp, string $bericht): void {
+function ontvangersVoorMelder(PDO $pdo, ?string $melderId): array {
+    $adressen = [];
+
+    if ($melderId !== null) {
+        try {
+            $st = $pdo->prepare("SELECT DISTINCT email FROM gebruikers WHERE email IS NOT NULL AND ? = ANY(melder_ids)");
+            $st->execute([$melderId]);
+            foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $mail) {
+                $clean = trim((string)$mail);
+                if ($clean !== '' && filter_var($clean, FILTER_VALIDATE_EMAIL)) {
+                    $adressen[] = $clean;
+                }
+            }
+        } catch (Throwable $e) {
+            error_log('api.php ontvangersVoorMelder: ' . $e->getMessage());
+        }
+    }
+
+    // Fallback naar ALARM_EMAIL als er geen melderId is of geen account aan deze melder gekoppeld is
+    if (empty($adressen)) {
+        $fallback = trim((string)getenv('ALARM_EMAIL'));
+        if ($fallback !== '' && filter_var($fallback, FILTER_VALIDATE_EMAIL)) {
+            $adressen[] = $fallback;
+        }
+    }
+
+    return array_values(array_unique($adressen));
+}
+
+function stuurAlarmMail(string $onderwerp, string $bericht, array $ontvangers): void {
     $apiKey = getenv('RESEND_API_KEY');
-    $ontvanger = getenv('ALARM_EMAIL');
-    if (!$apiKey || !$ontvanger) return;
+    $geldigeOntvangers = [];
+    foreach ($ontvangers as $mail) {
+        $clean = trim((string)$mail);
+        if ($clean !== '' && filter_var($clean, FILTER_VALIDATE_EMAIL)) {
+            $geldigeOntvangers[] = $clean;
+        }
+    }
+    $geldigeOntvangers = array_values(array_unique($geldigeOntvangers));
+    if (!$apiKey || empty($geldigeOntvangers)) return;
 
     // Strakke HTML-layout met alarm, noodstappen, noodnummer en reclame (zonder knop)
     $htmlInhoud = '
@@ -100,7 +136,7 @@ function stuurAlarmMail(string $onderwerp, string $bericht): void {
 
     $data = [
         'from' => 'Brand-Melder <onboarding@resend.dev>',
-        'to' => [$ontvanger],
+        'to' => $geldigeOntvangers,
         'subject' => $onderwerp,
         'html' => $htmlInhoud
     ];
@@ -360,10 +396,11 @@ try {
         
         meld($pdo, $tekst, 'alarm', $melderId);
 
-        // E-mail versturen via Render/Resend
+        // E-mail versturen naar alle accounts die aan deze melder zijn gekoppeld
+        $ontvangers = ontvangersVoorMelder($pdo, $melderId);
         $melderLabel = $melderId ? "Melder $melderId" : "Onbekende melder";
         $mailTekst = "Let op!\n\nEr is een alarm afgegaan op $melderLabel.\nReden: $tekst\nTijdstip: " . date('d-m-Y H:i:s');
-        stuurAlarmMail("🚨 ALARM: $tekst ($melderLabel)", $mailTekst);
+        stuurAlarmMail("🚨 ALARM: $tekst ($melderLabel)", $mailTekst, $ontvangers);
 
     } elseif (!$alarm && $oudAlarm) {
         meld($pdo, 'Alarm voorbij', 'ok', $melderId);
