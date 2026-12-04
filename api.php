@@ -76,18 +76,19 @@ function ontvangersVoorMelder(PDO $pdo, ?string $melderId): array {
 }
 
 function stuurAlarmMail(string $onderwerp, string $bericht, array $ontvangers): void {
-    $apiKey = getenv('RESEND_API_KEY');
-    $geldigeOntvangers = [];
+    $apiKey = getenv('BREVO_API_KEY');
+    $senderEmail = getenv('BREVO_SENDER_EMAIL') ?: 'joppe.colla@gmail.com';
+
+    $toList = [];
     foreach ($ontvangers as $mail) {
         $clean = trim((string)$mail);
         if ($clean !== '' && filter_var($clean, FILTER_VALIDATE_EMAIL)) {
-            $geldigeOntvangers[] = $clean;
+            $toList[] = ['email' => $clean];
         }
     }
-    $geldigeOntvangers = array_values(array_unique($geldigeOntvangers));
-    if (!$apiKey || empty($geldigeOntvangers)) return;
 
-    // Strakke HTML-layout met alarm, noodstappen, noodnummer en reclame (zonder knop)
+    if (!$apiKey || empty($toList)) return;
+
     $htmlInhoud = '
     <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; border: 1px solid #ddd; border-radius: 8px; overflow: hidden;">
         <!-- Header -->
@@ -135,19 +136,23 @@ function stuurAlarmMail(string $onderwerp, string $bericht, array $ontvangers): 
     </div>';
 
     $data = [
-        'from' => 'Brand-Melder <onboarding@resend.dev>',
-        'to' => $geldigeOntvangers,
+        'sender' => [
+            'name' => 'Brand-Melder',
+            'email' => $senderEmail
+        ],
+        'to' => $toList,
         'subject' => $onderwerp,
-        'html' => $htmlInhoud
+        'htmlContent' => $htmlInhoud
     ];
 
-    $ch = curl_init('https://api.resend.com/emails');
+    $ch = curl_init('https://api.brevo.com/v3/smtp/email');
     curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
     curl_setopt($ch, CURLOPT_POST, true);
     curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($data));
     curl_setopt($ch, CURLOPT_HTTPHEADER, [
-        'Authorization: Bearer ' . $apiKey,
-        'Content-Type: application/json'
+        'accept: application/json',
+        'api-key: ' . $apiKey,
+        'content-type: application/json'
     ]);
     curl_setopt($ch, CURLOPT_TIMEOUT, 5);
     $response = curl_exec($ch);
@@ -155,7 +160,7 @@ function stuurAlarmMail(string $onderwerp, string $bericht, array $ontvangers): 
     curl_close($ch);
 
     if ($httpCode >= 400) {
-        error_log("Resend mail fout ($httpCode): " . $response);
+        error_log("Brevo mail fout ($httpCode): " . $response);
     }
 }
 
