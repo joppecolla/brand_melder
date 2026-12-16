@@ -13,9 +13,11 @@
 #define TEMP_ALARM_THRESHOLD 35.0   // °C
 #define CO2_HYSTERESE        50     // alarm stopt pas onder (drempel - 50) ppm
 #define TEMP_HYSTERESE       1.0    // alarm stopt pas onder (drempel - 1) °C
-#define melder_id            2
+#define MQ2_HYSTERESE        0.2f   // V (alarm stopt pas onder drempel - hysterese)
+#define melder_id            1
 
 const int           DEFAULT_CO2_ALARM_THRESHOLD = 1000;               // ppm
+const float         DEFAULT_MQ2_ALARM_SPANNING  = 2.0f;               // V (sensoruitgang na spanningsdeler)
 const unsigned long DEFAULT_VERZEND_INTERVAL_MS = 120000;             // standaard elke 2 minuten
 const int           MAX_SAMPLES                 = 120;                // 3600 s / 30 s
 unsigned long       verzendIntervalMs = DEFAULT_VERZEND_INTERVAL_MS;
@@ -38,6 +40,7 @@ ScioSense_ENS160 ens160(ENS160_I2CADDR_1);
 #define ENS_INT_PIN    7
 #define LED_BLAUW_PIN  4
 #define LED_GROEN_PIN  5
+#define MQ2_AO_PIN     6    // Analoge uitgang MQ-2 (via spanningsdeler) op GPIO 6
 #define BUTTON1_PIN    16   // Knop 1: annuleren (alarm 10 s stil + muziek stoppen)
 #define BUTTON2_PIN    15   // Knop 2: willekeurig liedje starten (niet tijdens een alarm, zet nooit een alarm aan)
                             // Knop 1 + 2 samen: wifi aan/uit (online / lokale modus)
@@ -46,6 +49,10 @@ ScioSense_ENS160 ens160(ENS160_I2CADDR_1);
 #define DHT_SCL_PIN 9
 #define ENS_SDA_PIN 10
 #define ENS_SCL_PIN 11
+
+// MQ-2 spanningsdeler: 2 x 10k
+const float MQ2_R1 = 10000.0f;
+const float MQ2_R2 = 10000.0f;
 
 // --- DFPLAYER CONFIGURATIE ---
 HardwareSerial mp3Serial(1);
@@ -59,15 +66,22 @@ bool liedjeKlaar = false;                    // DFPlayer meldde dat het liedje i
 
 // Sensorstatus
 int co2AlarmThreshold = DEFAULT_CO2_ALARM_THRESHOLD;
+float mq2AlarmThreshold = DEFAULT_MQ2_ALARM_SPANNING;
 Preferences preferences;
 bool dhtOK = false, ahtOK = false, ensOK = false;
 bool temperatureAvailable = false;
+bool humidityAvailable = false;
 bool co2Available = false;
 float temperatureC = 0.0f;
+float humidityPct = 0.0f;
 int   eco2ppm = 0;
 float co2Smooth = 0.0f;   
 bool  co2Hoog = false;    
 bool  tempHoog = false;   
+bool  mq2Hoog = false;
+int   mq2Raw = 0;
+float mq2AdcSpanning = 0.0f;
+float mq2SensorSpanning = 0.0f;
 
 // Systeemstatus
 bool onlineModus = true;           
@@ -101,7 +115,10 @@ int vorigVolume = -1;
 
 // Meetbuffer voor de 2-minuten upload
 float sampleTemp[MAX_SAMPLES];
+float sampleHum[MAX_SAMPLES];
 int   sampleCo2[MAX_SAMPLES];
+int   sampleMq2Raw[MAX_SAMPLES];
+float sampleMq2Volt[MAX_SAMPLES];
 int   sampleCount = 0;   
 int   tickCount = 0;     
 
@@ -240,6 +257,11 @@ void updateTemp() {
   else if (tempHoog && temperatureC < TEMP_ALARM_THRESHOLD - TEMP_HYSTERESE) tempHoog = false;
 }
 
+void updateMq2() {
+  if (!mq2Hoog && mq2SensorSpanning > mq2AlarmThreshold) mq2Hoog = true;
+  else if (mq2Hoog && mq2SensorSpanning < (mq2AlarmThreshold - MQ2_HYSTERESE)) mq2Hoog = false;
+}
+
 void readCo2ForAlarm() {
   if (!ensOK) return;
   ens160.measure(true);
@@ -248,22 +270,35 @@ void readCo2ForAlarm() {
 
 void readSensors() {
   float dhtTemperature = NAN, ahtTemperature = NAN;
+  float dhtHumidity = NAN, ahtHumidity = NAN;
 
-  if (dhtOK && dht20.read() == 0) dhtTemperature = dht20.getTemperature();
+  if (dhtOK && dht20.read() == 0) {
+    dhtTemperature = dht20.getTemperature();
+    dhtHumidity = dht20.getHumidity();
+  }
 
   if (ahtOK) {
     sensors_event_t humidity, temp;
     aht20.getEvent(&humidity, &temp);
     ahtTemperature = temp.temperature;
+    ahtHumidity = humidity.relative_humidity;
   }
 
-  bool dhtValid = !isnan(dhtTemperature);
-  bool ahtValid = !isnan(ahtTemperature);
+  bool dhtTempValid = !isnan(dhtTemperature);
+  bool ahtTempValid = !isnan(ahtTemperature);
 
-  if (dhtValid && ahtValid) { temperatureC = (dhtTemperature + ahtTemperature) / 2.0f; temperatureAvailable = true; }
-  else if (dhtValid)        { temperatureC = dhtTemperature; temperatureAvailable = true; }
-  else if (ahtValid)        { temperatureC = ahtTemperature; temperatureAvailable = true; }
-  else                      { temperatureAvailable = false; }
+  if (dhtTempValid && ahtTempValid) { temperatureC = (dhtTemperature + ahtTemperature) / 2.0f; temperatureAvailable = true; }
+  else if (dhtTempValid)            { temperatureC = dhtTemperature; temperatureAvailable = true; }
+  else if (ahtTempValid)            { temperatureC = ahtTemperature; temperatureAvailable = true; }
+  else                              { temperatureAvailable = false; }
+
+  bool dhtHumValid = !isnan(dhtHumidity) && dhtHumidity >= 0.0f && dhtHumidity <= 100.0f;
+  bool ahtHumValid = !isnan(ahtHumidity) && ahtHumidity >= 0.0f && ahtHumidity <= 100.0f;
+
+  if (dhtHumValid && ahtHumValid) { humidityPct = (dhtHumidity + ahtHumidity) / 2.0f; humidityAvailable = true; }
+  else if (dhtHumValid)         { humidityPct = dhtHumidity; humidityAvailable = true; }
+  else if (ahtHumValid)         { humidityPct = ahtHumidity; humidityAvailable = true; }
+  else                          { humidityAvailable = false; }
 
   updateTemp();
 
@@ -273,10 +308,16 @@ void readSensors() {
     if (c > 0) updateCo2(c);
     else       co2Available = false;
   }
+
+  mq2Raw = analogRead(MQ2_AO_PIN);
+  mq2AdcSpanning = analogReadMilliVolts(MQ2_AO_PIN) / 1000.0f;
+  mq2SensorSpanning = mq2AdcSpanning * ((MQ2_R1 + MQ2_R2) / MQ2_R2);
+  updateMq2();
 }
 
 const char* alarmReden() {
   if (manualAlarm) return "handmatig";
+  if (mq2Hoog) return "mq2";
   if (co2Hoog) return "co2";
   if (tempHoog) return "temperatuur";
   return "";
@@ -402,6 +443,24 @@ bool postJson(const String& body) {
         }
       }
     }
+
+    // MQ-2 drempel uitlezen (in V, ingesteld via admin)
+    const String mq2Key = "\"mq2_drempel\":";
+    int mq2Pos = response.indexOf(mq2Key);
+
+    if (mq2Pos >= 0) {
+      int begin = mq2Pos + mq2Key.length();
+      int einde = response.indexOf(',', begin);
+      if (einde < 0) einde = response.indexOf('}', begin);
+      float nieuweMq2 = response.substring(begin, einde).toFloat();
+
+      if (nieuweMq2 > 0.05f && nieuweMq2 <= 5.0f && fabsf(nieuweMq2 - mq2AlarmThreshold) > 0.001f) {
+        mq2AlarmThreshold = nieuweMq2;
+        preferences.begin("brandmelder", false);
+        preferences.putFloat("mq2threshold", mq2AlarmThreshold);
+        preferences.end();
+      }
+    }
     
     // Verzendinterval uitlezen (in seconden, ingesteld via admin)
     const String intervalSleutel = "\"verzend_interval\":";
@@ -435,12 +494,17 @@ bool sendPing(const char* status) {
   return postJson(body);
 }
 
-void sendMeasurements(float temp, int co2, bool alarm, bool gedempt, int aantalMetingen) {
+void sendMeasurements(float temp, float hum, int co2, int mq2RawVal, float mq2VoltVal, bool alarm, bool gedempt, int aantalMetingen) {
   if (!onlineModus) return;
   if (!(temp > -20 && temp < 80 && co2 > 300)) return;
 
   Serial.println("\n>>> [SERVER] Bezig met versturen van meting...");
   String body = "{\"temperatuur\":" + String(temp, 2) + ",\"co2\":" + String(co2);
+  if (hum >= 0.0f && hum <= 100.0f) {
+    body += ",\"luchtvochtigheid\":" + String(hum, 1);
+  }
+  body += ",\"mq2_raw\":" + String(mq2RawVal);
+  body += ",\"mq2_spanning\":" + String(mq2VoltVal, 3);
   body += statusFields("online", alarm, gedempt);
   body += ",\"metingen\":" + String(aantalMetingen) + "}";
 
@@ -452,12 +516,32 @@ void sendMeasurements(float temp, int co2, bool alarm, bool gedempt, int aantalM
 
 void uploadAverage() {
   if (sampleCount > 0) {
-    float tSum = 0; long cSum = 0;
-    for (int i = 0; i < sampleCount; i++) { tSum += sampleTemp[i]; cSum += sampleCo2[i]; }
+    float tSum = 0.0f;
+    float hSum = 0.0f;
+    int   hCount = 0;
+    long  cSum = 0;
+    long  mq2RawSum = 0;
+    float mq2VoltSum = 0.0f;
+
+    for (int i = 0; i < sampleCount; i++) {
+      tSum += sampleTemp[i];
+      cSum += sampleCo2[i];
+      mq2RawSum += sampleMq2Raw[i];
+      mq2VoltSum += sampleMq2Volt[i];
+      if (sampleHum[i] >= 0.0f && sampleHum[i] <= 100.0f) {
+        hSum += sampleHum[i];
+        hCount++;
+      }
+    }
+
     float tAvg = tSum / sampleCount;
+    float hAvg = (hCount > 0) ? (hSum / hCount) : -1.0f;
     int   cAvg = cSum / sampleCount;
-    bool situatie = vorigeAlarmSituatie;
-    sendMeasurements(tAvg, cAvg, situatie, snoozeActive, sampleCount);
+    int   mq2RawAvg = mq2RawSum / sampleCount;
+    float mq2VoltAvg = mq2VoltSum / sampleCount;
+    bool  situatie = vorigeAlarmSituatie;
+
+    sendMeasurements(tAvg, hAvg, cAvg, mq2RawAvg, mq2VoltAvg, situatie, snoozeActive, sampleCount);
   }
   sampleCount = 0;
   tickCount = 0;
@@ -535,6 +619,9 @@ void setup() {
   Serial.begin(115200);
   delay(500);
 
+  analogReadResolution(12);
+  analogSetPinAttenuation(MQ2_AO_PIN, ADC_11db);
+
   mp3Serial.begin(9600, SERIAL_8N1, 18, 17); 
   if (!dfPlayer.begin(mp3Serial)) {
     Serial.println("DFPlayer Mini kon niet worden gestart! Controleer de bedrading.");
@@ -545,11 +632,16 @@ void setup() {
 
   preferences.begin("brandmelder", true);
   int opgeslagenDrempel = preferences.getInt("co2threshold", DEFAULT_CO2_ALARM_THRESHOLD);
+  float opgeslagenMq2 = preferences.getFloat("mq2threshold", DEFAULT_MQ2_ALARM_SPANNING);
   unsigned long opgeslagenInterval = preferences.getULong("verzendint", DEFAULT_VERZEND_INTERVAL_MS);
   preferences.end();
 
   if (opgeslagenDrempel >= 1 && opgeslagenDrempel <= 5000) {
     co2AlarmThreshold = opgeslagenDrempel;
+  }
+
+  if (opgeslagenMq2 > 0.05f && opgeslagenMq2 <= 5.0f) {
+    mq2AlarmThreshold = opgeslagenMq2;
   }
 
   if (opgeslagenInterval >= 10000 && opgeslagenInterval <= 3600000) {
@@ -633,14 +725,17 @@ void loop() {
     readSensors();
     if (temperatureAvailable && co2Available) {
       sampleTemp[sampleCount] = temperatureC;
-      sampleCo2[sampleCount] = eco2ppm;
+      sampleHum[sampleCount]  = humidityAvailable ? humidityPct : -1.0f;
+      sampleCo2[sampleCount]  = eco2ppm;
+      sampleMq2Raw[sampleCount]  = mq2Raw;
+      sampleMq2Volt[sampleCount] = mq2SensorSpanning;
       sampleCount++;
     }
     tickCount++;
   }
 
   // --- ALARMSITUATIE BEPALEN ---
-  bool overDrempel = co2Hoog || tempHoog;
+  bool overDrempel = co2Hoog || tempHoog || mq2Hoog;
   bool nieuwAlarmAan = melderAan && overDrempel && !snoozeActive;   // alarmmuziek: je hoort het meteen
 
   // Nieuwe alarmperiode: vanaf nu 60 s om te annuleren met knop 1
@@ -745,7 +840,8 @@ void loop() {
   if (alarmEventPending && (!alarmPostedBefore || now - lastAlarmPost >= alarmPostMinGapMs)) {
     alarmEventPending = false;
     if (onlineModus && WiFi.status() == WL_CONNECTED) {
-      sendMeasurements(temperatureC, eco2ppm, alarmSituatie, snoozeActive, 1);
+      float humNu = humidityAvailable ? humidityPct : -1.0f;
+      sendMeasurements(temperatureC, humNu, eco2ppm, mq2Raw, mq2SensorSpanning, alarmSituatie, snoozeActive, 1);
       lastAlarmPost = millis();
       alarmPostedBefore = true;
     }
