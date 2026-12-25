@@ -168,6 +168,24 @@ function ico(string $n, string $extra = ''): string {
                         <p class="save-msg" id="intervalMsg" hidden></p>
                     </form>
                 </section>
+                <!-- MQ-2-ALARMWAARDE -->
+                <section class="card" style="margin-top: 20px">
+                    <h3 class="card-title">MQ-2-alarmwaarde (gas / rook)</h3>
+
+                    <div class="control">
+                        <span class="tile blue"><?php echo ico('wind'); ?></span>
+                        <div><small>Alarm gaat af boven</small><strong class="threshold-value" id="mq2Weergave">2 <em>V</em></strong></div>
+                    </div>
+
+                    <form id="mq2Form" class="threshold-form">
+                        <label class="input-row">
+                            <span>Nieuwe alarmwaarde (0,1 tot 5)</span>
+                            <span class="input-unit"><input type="number" id="mq2Input" min="0.1" max="5" step="0.01" value="2" required><em>V</em></span>
+                        </label>
+                        <button type="submit" class="ctrl-btn primary wide"><?php echo ico('save'); ?>Opslaan</button>
+                        <p class="save-msg" id="mq2Msg" hidden></p>
+                    </form>
+                </section>
             <!-- GRAFIEK -->
             <div class="section-row" id="grafiek"><h3>Verloop per device</h3><span>Laatste 24 uur</span></div>
             <section class="card">
@@ -367,6 +385,55 @@ document.getElementById('intervalForm').addEventListener('submit', async e => {
     }
 });
 
+// ---------- MQ-2-alarmwaarde (gas / rook, in volt) ----------
+const mq2Invoer = document.getElementById('mq2Input');
+const mq2Melding = document.getElementById('mq2Msg');
+
+function toonMq2(volt) {
+    mq2Alarm = volt;
+    document.getElementById('mq2Weergave').innerHTML = `${volt} <em>V</em>`;
+    mq2Invoer.value = volt;
+    tekenGrafiek(); vulTabel();
+}
+function toonMq2Melding(tekst, fout) {
+    mq2Melding.textContent = tekst; mq2Melding.classList.toggle('fout', !!fout); mq2Melding.hidden = false;
+}
+async function laadMq2() {
+    try {
+        const response = await fetch('api.php', { method: 'GET', cache: 'no-store' });
+        const data = await response.json();
+        if (!response.ok || !data.ok) throw new Error('Ophalen mislukt');
+        toonMq2(Number(data.mq2_drempel));
+    } catch (error) {
+        toonMq2Melding('Kon de MQ-2-alarmwaarde niet ophalen uit de database.', true);
+    }
+}
+document.getElementById('mq2Form').addEventListener('submit', async e => {
+    e.preventDefault();
+    const w = Number(mq2Invoer.value);
+    if (!(w >= 0.1 && w <= 5)) {
+        toonMq2Melding('Geef een waarde tussen 0,1 en 5 V in.', true);
+        return;
+    }
+    const knop = e.currentTarget.querySelector('button[type="submit"]');
+    knop.disabled = true;
+    try {
+        const response = await fetch('api.php', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ actie: 'mq2_drempel_inst', mq2_drempel: w })
+        });
+        const data = await response.json();
+        if (!response.ok || !data.ok) throw new Error(data.fout || 'Opslaan mislukt');
+        toonMq2(Number(data.mq2_drempel));
+        toonMq2Melding('Opgeslagen. De melder neemt dit over bij zijn volgende ping (binnen 15 s).');
+    } catch (error) {
+        toonMq2Melding('Opslaan mislukt: ' + error.message, true);
+    } finally {
+        knop.disabled = false;
+    }
+});
+
 // ---------- Grafiek (SVG, zelfde stijl als dashboard) ----------
 const NS = 'http://www.w3.org/2000/svg';
 function el(naam, attr, tekst) {
@@ -502,6 +569,7 @@ vernieuwNamen();
 toonAlarm();
 laadAlarm();
 laadInterval();
+laadMq2();
 
 // Bovenbalk wordt compacter bij scrollen
 const topbar = document.getElementById('topbar');
