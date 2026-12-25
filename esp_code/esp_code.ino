@@ -23,10 +23,11 @@ const int           MAX_SAMPLES                 = 120;                // 3600 s 
 unsigned long       verzendIntervalMs = DEFAULT_VERZEND_INTERVAL_MS;
 unsigned long       sensorIntervalMs  = 30000;                        // wordt berekend uit het verzendinterval
 int                 samplesPerUpload  = 4;                            // wordt berekend uit het verzendinterval
-const unsigned long snoozeMs          = 10000;                        // na knop 1: 10 s stil
+const unsigned long snoozeMs          = 300000;                       // na knop 1: 5 min stil (tijd om te verluchten)
 const unsigned long alarmGraceMs      = 60000;                        // 60 s om het alarm te annuleren, daarna pas melding naar de website
 const unsigned long alarmPostMinGapMs = 10000;                        // min. tijd tussen alarm-posts
 const unsigned long debounceDelay     = 50;
+const unsigned long mq2OpwarmMs       = 180000;                       // MQ-2 geeft de eerste 3 min geen alarm (opwarmen)
 
 // I2C-bus voor DHT20
 TwoWire I2C_DHT(1);
@@ -40,6 +41,7 @@ ScioSense_ENS160 ens160(ENS160_I2CADDR_1);
 #define ENS_INT_PIN    7
 #define LED_BLAUW_PIN  4
 #define LED_GROEN_PIN  5
+#define LED_ROOD_PIN   12   // 3 rode alarm-LEDs
 #define MQ2_AO_PIN     6    // Analoge uitgang MQ-2 (via spanningsdeler) op GPIO 6
 #define BUTTON1_PIN    16   // Knop 1: annuleren (alarm 10 s stil + muziek stoppen)
 #define BUTTON2_PIN    15   // Knop 2: willekeurig liedje starten (niet tijdens een alarm, zet nooit een alarm aan)
@@ -258,6 +260,7 @@ void updateTemp() {
 }
 
 void updateMq2() {
+    if (millis() < mq2OpwarmMs) return;   // sensor warmt nog op
   if (!mq2Hoog && mq2SensorSpanning > mq2AlarmThreshold) mq2Hoog = true;
   else if (mq2Hoog && mq2SensorSpanning < (mq2AlarmThreshold - MQ2_HYSTERESE)) mq2Hoog = false;
 }
@@ -659,6 +662,9 @@ void setup() {
   digitalWrite(LED_BLAUW_PIN, HIGH);
   digitalWrite(LED_GROEN_PIN, LOW);
 
+  pinMode(LED_ROOD_PIN, OUTPUT);
+  digitalWrite(LED_ROOD_PIN, LOW);
+
   I2C_DHT.begin(DHT_SDA_PIN, DHT_SCL_PIN, 100000);
   Wire.begin(ENS_SDA_PIN, ENS_SCL_PIN, 100000);
 
@@ -715,8 +721,8 @@ void loop() {
     readCo2ForAlarm();
   }
 
-  if (snoozeActive && now - snoozeStart >= snoozeMs) {
-    snoozeActive = false;
+  if (snoozeActive && millis() - snoozeStart >= snoozeMs) {
+        snoozeActive = false;
     Serial.println(">>> [ALARM] Snooze voorbij.");
   }
 
@@ -736,6 +742,7 @@ void loop() {
 
   // --- ALARMSITUATIE BEPALEN ---
   bool overDrempel = co2Hoog || tempHoog || mq2Hoog;
+    if (!overDrempel) snoozeActive = false;   // lucht is weer goed: bij een nieuw gevaar meteen alarm
   bool nieuwAlarmAan = melderAan && overDrempel && !snoozeActive;   // alarmmuziek: je hoort het meteen
 
   // Nieuwe alarmperiode: vanaf nu 60 s om te annuleren met knop 1
@@ -865,6 +872,7 @@ void loop() {
   }
 
   digitalWrite(LED_BLAUW_PIN, melderAan ? HIGH : LOW);
+    digitalWrite(LED_ROOD_PIN, alarmAan ? HIGH : LOW);   // rood = alarm
 
   if (onlineModus) {
     internetVerbonden = (WiFi.status() == WL_CONNECTED);
