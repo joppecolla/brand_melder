@@ -43,6 +43,13 @@ $basis = rtrim(getenv('APP_URL') ?: ($lokaal ? 'http' : 'https') . '://' . $host
         @media print {
             .sticky-header, .dash-banner, .niet-printen, .footer { display: none !important; }
             .qr-kaart { box-shadow: none; break-inside: avoid; }
+            /* niet aangevinkte codes komen niet op papier */
+            .qr-kaart:has(.kies:not(:checked)) { display: none; }
+        }
+        .kies-rij { display: flex; align-items: center; justify-content: center; gap: 8px; margin-bottom: 8px; cursor: pointer; }
+        .kies-rij input { width: 18px; height: 18px; }
+        @media screen {
+            .qr-kaart:has(.kies:not(:checked)) { opacity: .5; }
         }
     </style>
 </head>
@@ -79,12 +86,16 @@ $basis = rtrim(getenv('APP_URL') ?: ($lokaal ? 'http' : 'https') . '://' . $host
                     </label>
                     <button type="submit" name="actie" value="maak" class="ctrl-btn primary wide">QR-code maken</button>
                 </form>
-                <?php if ($codes) { ?><p><button type="button" class="ctrl-btn wide" onclick="print()">Alle codes afdrukken</button></p><?php } ?>
+                <?php if ($codes) { ?>
+                <p><label class="kies-rij"><input type="checkbox" id="kiesAlles" checked> Alles selecteren</label></p>
+                <p><button type="button" class="ctrl-btn wide" id="printKnop" onclick="print()">Selectie afdrukken</button></p>
+                <?php } ?>
             </section>
 
             <div class="qr-grid">
                 <?php foreach ($codes as $c) { ?>
                 <section class="card qr-kaart">
+                    <label class="kies-rij niet-printen"><input type="checkbox" class="kies" checked> Afdrukken</label>
                     <strong>Brand-Melder <?php echo htmlspecialchars($c['melder_id']); ?></strong>
                     <div class="qr" data-url="<?php echo htmlspecialchars($basis . '/koppel.php?code=' . $c['code']); ?>"></div>
                     <small>Scan om te koppelen</small>
@@ -103,6 +114,23 @@ $basis = rtrim(getenv('APP_URL') ?: ($lokaal ? 'http' : 'https') . '://' . $host
     <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
     <script>
     document.querySelectorAll('.qr').forEach(el => new QRCode(el, { text: el.dataset.url, width: 200, height: 200 }));
+
+    // Kiezen welke codes je afdrukt
+    const vakjes = [...document.querySelectorAll('.kies')];
+    const alles  = document.getElementById('kiesAlles');
+    const knop   = document.getElementById('printKnop');
+    function werkBij() {
+        const n = vakjes.filter(v => v.checked).length;
+        alles.checked = n === vakjes.length;
+        alles.indeterminate = n > 0 && n < vakjes.length;
+        knop.textContent = n === 1 ? '1 code afdrukken' : n + ' codes afdrukken';
+        knop.disabled = n === 0;
+    }
+    if (knop) {
+        vakjes.forEach(v => v.addEventListener('change', werkBij));
+        alles.addEventListener('change', () => { vakjes.forEach(v => v.checked = alles.checked); werkBij(); });
+        werkBij();
+    }
     </script>
 </body>
 </html>
