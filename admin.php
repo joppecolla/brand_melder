@@ -15,8 +15,10 @@ $spanMin = (float)$pdo->query("SELECT COALESCE(EXTRACT(EPOCH FROM (max(created_a
                                FROM sensor_data WHERE $filter")->fetchColumn();
 $blok    = $spanMin <= 90 ? 120 : ($spanMin <= 360 ? 600 : 1800);   // seconden per punt
 $pdo->exec("ALTER TABLE sensor_data ADD COLUMN IF NOT EXISTS mq2_spanning real");
+$pdo->exec("ALTER TABLE sensor_data ADD COLUMN IF NOT EXISTS luchtvochtigheid real");
 $historie = $pdo->query("SELECT melder_id, floor(EXTRACT(EPOCH FROM created_at::timestamptz) / $blok) * $blok AS blok,
-                                AVG(temperatuur) AS t, AVG(co2) AS c, AVG(batterij) AS bat, AVG(mq2_spanning) AS g,
+                                AVG(temperatuur) AS t, AVG(co2) AS c, AVG(batterij) AS bat, AVG(mq2_spanning) AS g, AVG(luchtvochtigheid) AS v,
+                                (array_agg(luchtvochtigheid ORDER BY created_at::timestamptz DESC))[1] AS v_laatst,
                                 (array_agg(temperatuur ORDER BY created_at::timestamptz DESC))[1] AS t_laatst,
                                 (array_agg(co2 ORDER BY created_at::timestamptz DESC))[1] AS c_laatst,
                                 (array_agg(mq2_spanning ORDER BY created_at::timestamptz DESC))[1] AS g_laatst
@@ -31,19 +33,21 @@ foreach ($historie as $rij) {
     $t = round((float)$rij['t'], 1);
     $c = (int)round((float)$rij['c']);
     $g = $rij['g'] === null ? null : round((float)$rij['g'], 2);   // MQ-2 in volt (leeg bij oude metingen)
+    $v = $rij['v'] === null ? null : round((float)$rij['v'], 1);   // luchtvochtigheid in %
     if ($t < -10 || $t > 60 || $c > 5000) { continue; }
     $b = (int)$rij['blok'];
     $blokken[$b] = date('H:i', $b);
-    $perMelder[$rij['melder_id']][$b] = [$t, $c, (int)round((float)$rij['bat']), $g];
+    $perMelder[$rij['melder_id']][$b] = [$t, $c, (int)round((float)$rij['bat']), $g, $v];
     $gLaatst = $rij['g_laatst'] === null ? null : round((float)$rij['g_laatst'], 2);
-    $laatste[$rij['melder_id']] = [$b, round((float)$rij['t_laatst'], 1), (int)$rij['c_laatst'], $gLaatst];
+    $laatste[$rij['melder_id']] = [$b, round((float)$rij['t_laatst'], 1), (int)$rij['c_laatst'], $gLaatst, $rij['v_laatst'] === null ? null : round((float)$rij['v_laatst'], 1)];
 }
 // Laatste punt van elk device = zijn laatst gemeten waarde (zoals op het dashboard)
-foreach ($laatste as $melder => [$b, $t, $c, $g]) {
+foreach ($laatste as $melder => [$b, $t, $c, $g, $v]) {
     if ($t < -10 || $t > 60 || $c > 5000) { continue; }
     $perMelder[$melder][$b][0] = $t;
     $perMelder[$melder][$b][1] = $c;
     $perMelder[$melder][$b][3] = $g;
+    $perMelder[$melder][$b][4] = $v;
 }
 ksort($blokken);
 uksort($perMelder, fn($a, $b) => strnatcmp((string)$a, (string)$b));   // 1, 2, 10 in de juiste volgorde
@@ -60,13 +64,14 @@ foreach ($perMelder as $melder => $punten) {
         'temp'     => array_map(fn($b) => $punten[$b][0] ?? null, array_keys($blokken)),
         'co2'      => array_map(fn($b) => $punten[$b][1] ?? null, array_keys($blokken)),
         'gas'      => array_map(fn($b) => $punten[$b][3] ?? null, array_keys($blokken)),
+        'vocht'    => array_map(fn($b) => $punten[$b][4] ?? null, array_keys($blokken)),
         'batterij' => array_map(fn($b) => $punten[$b][2] ?? null, array_keys($blokken)),
     ];
 }
 
 // ---------- Datatabel: alle CO₂-metingen van de laatste 14 dagen ----------
 $metingen = $pdo->query("SELECT melder_id, co2,
-                                to_char(created_at::timestamptz AT TIME ZONE 'Europe/Brussels', 'DD-MM-YYYY HH24:MI:SS') AS tijd, mq2_spanning
+                                to_char(created_at::timestamptz AT TIME ZONE 'Europe/Brussels', 'DD-MM-YYYY HH24:MI:SS') AS tijd, mq2_spanning, luchtvochtigheid
                          FROM sensor_data
                          WHERE melder_id IS NOT NULL AND co2 >= 300
                            AND created_at::timestamptz >= now() - interval '14 days'
@@ -212,6 +217,7 @@ function ico(string $n, string $extra = ''): string {
                         <button type="button" class="active" data-meting="co2">CO₂</button>
                         <button type="button" data-meting="temp">Temperatuur</button>
                         <button type="button" data-meting="gas">Gas (MQ-2)</button>
+                        <button type="button" data-meting="vocht">Vochtigheid</button>
                     </div>
                 </div>
                 <div class="legend" id="legende"></div>
@@ -239,7 +245,7 @@ function ico(string $n, string $extra = ''): string {
                 <div class="table-scroll">
                     <table class="data-table">
                         <thead>
-                            <tr><th>Tijdstip</th><th>Device</th><th>CO₂</th><th>Gas (MQ-2)</th><th>Status</th></tr>
+                            <tr><th>Tijdstip</th><th>Device</th><th>CO₂</th><th>Gas (MQ-2)</th><th>Vochtigheid</th><th>Status</th></tr>
                         </thead>
                         <tbody id="tabelBody"></tbody>
                     </table>
@@ -465,7 +471,8 @@ function tekenGrafiek() {
     const soort = {
         co2:  {label: 'CO₂-gehalte (ppm)', eenheid: 'ppm', stap: 50,  cijfers: 0, grens: alarm},
         temp: {label: 'Temperatuur (°C)',  eenheid: '°C',  stap: 0.5, cijfers: 1, grens: null},
-        gas:  {label: 'Gas / rook, MQ-2 (volt)', eenheid: 'V', stap: 0.1, cijfers: 1, grens: mq2Alarm}
+        gas:  {label: 'Gas / rook, MQ-2 (volt)', eenheid: 'V', stap: 0.1, cijfers: 1, grens: mq2Alarm},
+        vocht: {label: 'Luchtvochtigheid (%)', eenheid: '%', stap: 1, cijfers: 0, grens: null}
     }[meting];
     const zichtbaar = devices.filter(d => !verborgen.has(d.id));
     const n = tijden.length;
@@ -479,7 +486,7 @@ function tekenGrafiek() {
     const spreiding = Math.max(...alle) - Math.min(...alle) || 1;
     const stap = soort.stap;
     let min = Math.floor((Math.min(...alle) - spreiding * .1) / stap) * stap;
-    if (meting === 'gas') min = Math.max(0, min);
+    if (meting === 'gas' || meting === 'vocht') min = Math.max(0, min);
     let max = min + Math.ceil((Math.max(...alle) + spreiding * .1 - min) / (4 * stap)) * 4 * stap;
     const x = i => L + (B - L - R) * (n === 1 ? .5 : i / (n - 1));
     const y = v => T + (H - T - Bo) * (1 - (v - min) / (max - min));
@@ -556,7 +563,7 @@ const tabelDevices = <?php echo json_encode((object)$tabelDevices); ?>;
 function vulTabel() {
     const rijen = metingen.filter(([melder]) => filter.value === 'alle' || filter.value === String(melder));
     let html = '', aantalAlarm = 0;
-    rijen.forEach(([melder, co2, tijd, gas]) => {
+    rijen.forEach(([melder, co2, tijd, gas, vocht]) => {
         const boven = Number(co2) >= alarm || (gas !== null && Number(gas) >= mq2Alarm);
         if (boven) aantalAlarm++;
         html += `<tr${boven ? ' class="is-alarm"' : ''}>
@@ -564,10 +571,11 @@ function vulTabel() {
             <td><span class="dev-dot" style="background:${tabelDevices[melder] || '#6c757d'}"></span>Melder ${esc(melder)}</td>
             <td><strong>${Number(co2)}</strong> ppm</td>
             <td>${gas === null ? '–' : `<strong>${Number(gas).toFixed(2)}</strong> V`}</td>
+            <td>${vocht === null ? '–' : `<strong>${Number(vocht).toFixed(1)}</strong> %`}</td>
             <td><span class="badge ${boven ? 'alarm' : 'ok'}">${boven ? 'Boven alarm' : 'OK'}</span></td>
         </tr>`;
     });
-    document.getElementById('tabelBody').innerHTML = html || '<tr><td colspan="5">Geen metingen in de laatste 14 dagen.</td></tr>';
+    document.getElementById('tabelBody').innerHTML = html || '<tr><td colspan="6">Geen metingen in de laatste 14 dagen.</td></tr>';
     document.getElementById('tabelTeller').textContent = `${rijen.length} metingen (14 dagen) • ${aantalAlarm} boven alarmwaarde`;
 }
 
