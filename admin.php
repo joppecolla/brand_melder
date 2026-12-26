@@ -187,6 +187,19 @@ function ico(string $n, string $extra = ''): string {
                         <p class="save-msg" id="mq2Msg" hidden></p>
                     </form>
                 </section>
+            <!-- QR-CODES: koppelcode voor een melder maken -->
+                <section class="card" style="margin-top: 20px">
+                    <h3 class="card-title">QR-code voor een melder</h3>
+                    <form method="post" action="qr.php" class="threshold-form">
+                        <input type="hidden" name="csrf" value="<?php echo csrfToken(); ?>">
+                        <label class="input-row">
+                            <span>Melder-ID (zoals in de ESP-code)</span>
+                            <span class="input-unit"><input type="text" name="melder_id" maxlength="30" placeholder="bv. 1" required></span>
+                        </label>
+                        <button type="submit" name="actie" value="maak" class="ctrl-btn primary wide">QR-code maken</button>
+                    </form>
+                    <p><a href="qr.php" class="ctrl-btn wide">Alle QR-codes bekijken en afdrukken</a></p>
+                </section>
             <!-- GRAFIEK -->
             <div class="section-row" id="grafiek"><h3>Verloop per device</h3><span>Laatste 24 uur</span></div>
             <section class="card">
