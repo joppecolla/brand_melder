@@ -23,6 +23,8 @@ try {
 
 // ---------- 2. Alleen data van de melders van deze gebruiker ----------
 $pdo->exec("ALTER TABLE sensor_data ADD COLUMN IF NOT EXISTS melder_id text");
+$pdo->exec("ALTER TABLE sensor_data ADD COLUMN IF NOT EXISTS luchtvochtigheid real");
+$pdo->exec("ALTER TABLE sensor_data ADD COLUMN IF NOT EXISTS mq2_spanning real");
 $mijnMelders = "melder_id IN (SELECT unnest(melder_ids) FROM gebruikers WHERE id = :gebruiker)";
 $gebruiker   = ['gebruiker' => (int)$_SESSION['gebruiker_id']];
 
@@ -62,6 +64,8 @@ $pdo->exec("CREATE TABLE IF NOT EXISTS melder_bediening (
     volume         integer NOT NULL DEFAULT 25,
     gekozen_liedje integer NOT NULL DEFAULT 1
 )");
+// Volume zoals op de website ingesteld (0-100); de melder gebruikt de kolom volume (0-30)
+$pdo->exec("ALTER TABLE melder_bediening ADD COLUMN IF NOT EXISTS volume_procent integer");
 if ($bedienMelder !== null) {
     $pdo->prepare("INSERT INTO melder_bediening (melder_id) VALUES (?) ON CONFLICT (melder_id) DO NOTHING")->execute([$bedienMelder]);
 }
@@ -72,7 +76,7 @@ function bedien(PDO $pdo, ?string $melder, string $set, string $voorwaarde = '',
     return $st->rowCount();
 }
 
-$stmt = $pdo->prepare("SELECT temperatuur, co2, batterij, (created_at::timestamptz AT TIME ZONE 'Europe/Brussels') AS lokaal FROM sensor_data WHERE $mijnMelders AND co2 >= 300 AND temperatuur <> 0 ORDER BY created_at DESC LIMIT 1");
+$stmt = $pdo->prepare("SELECT temperatuur, co2, batterij, luchtvochtigheid, mq2_spanning, (created_at::timestamptz AT TIME ZONE 'Europe/Brussels') AS lokaal FROM sensor_data WHERE $mijnMelders AND co2 >= 300 AND temperatuur <> 0 ORDER BY created_at DESC LIMIT 1");
 $stmt->execute($gebruiker);
 $laatsteData = $stmt->fetch(PDO::FETCH_ASSOC);
 
@@ -81,11 +85,15 @@ if ($laatsteData) {
     $huidigeCo2    = (int)$laatsteData['co2'];
     $batterij      = (int)$laatsteData['batterij'];
     $laatsteUpdate = date('H:i', strtotime($laatsteData['lokaal']));
+    $huidigeVocht  = $laatsteData['luchtvochtigheid'] === null ? '–' : round((float)$laatsteData['luchtvochtigheid'], 1);
+    $huidigGas     = $laatsteData['mq2_spanning'] === null ? '–' : number_format((float)$laatsteData['mq2_spanning'], 2);
 } else {
     $huidigeTemp   = 0.0;
     $huidigeCo2    = 0;
     $batterij      = 0;
     $laatsteUpdate = date('H:i');
+    $huidigeVocht  = '–';
+    $huidigGas     = '–';
 }
 // Grafiekdata: laatste 24 uur, gemiddeld per tijdsblok
 $filter = "$mijnMelders AND created_at::timestamptz >= now() - interval '24 hours' AND co2 >= 300 AND temperatuur <> 0";
@@ -95,7 +103,9 @@ $st->execute($gebruiker);
 $spanMin = (float)$st->fetchColumn();
 $blok = $spanMin <= 90 ? 120 : ($spanMin <= 360 ? 600 : 1800);   // seconden per punt
 $st = $pdo->prepare("SELECT melder_id, floor(EXTRACT(EPOCH FROM created_at::timestamptz) / $blok) * $blok AS blok,
-                            AVG(temperatuur) AS t, AVG(co2) AS c,
+                            AVG(temperatuur) AS t, AVG(co2) AS c, AVG(luchtvochtigheid) AS v, AVG(mq2_spanning) AS g,
+                            (array_agg(luchtvochtigheid ORDER BY created_at::timestamptz DESC))[1] AS v_laatst,
+                            (array_agg(mq2_spanning ORDER BY created_at::timestamptz DESC))[1] AS g_laatst,
                             (array_agg(temperatuur ORDER BY created_at::timestamptz DESC))[1] AS t_laatst,
                             (array_agg(co2 ORDER BY created_at::timestamptz DESC))[1] AS c_laatst,
                             EXTRACT(EPOCH FROM max(created_at::timestamptz)) AS laatst_op
@@ -103,6 +113,9 @@ $st = $pdo->prepare("SELECT melder_id, floor(EXTRACT(EPOCH FROM created_at::time
                      GROUP BY 1, 2 ORDER BY 2");
 $st->execute($gebruiker);
 $historie = $st->fetchAll(PDO::FETCH_ASSOC);
+
+// Lege waarden (oude metingen zonder deze sensor) blijven leeg in de grafiek
+$rond = fn($w, int $cijfers) => $w === null ? null : round((float)$w, $cijfers);
 
 // Per melder een eigen lijn; alle melders delen dezelfde tijdas
 $blokken   = [];
@@ -114,14 +127,14 @@ foreach ($historie as $rij) {
     if ($t < -10 || $t > 60 || $c > 5000) { continue; }
     $b = (int)$rij['blok'];
     $blokken[$b] = date('H:i', $b);
-    $perMelder[$rij['melder_id']][$b] = [$t, $c];
-    $laatste[$rij['melder_id']] = [$b, round((float)$rij['t_laatst'], 1), (int)$rij['c_laatst'], date('H:i', (int)$rij['laatst_op'])];
+    $perMelder[$rij['melder_id']][$b] = [$t, $c, $rond($rij['v'], 1), $rond($rij['g'], 2)];
+    $laatste[$rij['melder_id']] = [$b, round((float)$rij['t_laatst'], 1), (int)$rij['c_laatst'], date('H:i', (int)$rij['laatst_op']), $rond($rij['v_laatst'], 1), $rond($rij['g_laatst'], 2)];
 }
 // Laatste punt van elke lijn: de laatst gemeten waarde in plaats van het gemiddelde
 $laatsteTijd = [];
-foreach ($laatste as $melder => [$b, $t, $c, $tijd]) {
+foreach ($laatste as $melder => [$b, $t, $c, $tijd, $v, $g]) {
     if ($t < -10 || $t > 60 || $c > 5000) { continue; }
-    $perMelder[$melder][$b] = [$t, $c];
+    $perMelder[$melder][$b] = [$t, $c, $v, $g];
     $laatsteTijd[$melder] = $tijd;
 }
 ksort($blokken);
@@ -131,6 +144,8 @@ $kleuren    = ['#e63946', '#27466f', '#2a9d8f', '#f4a261', '#8e44ad', '#6c757d']
 $kleurVan   = [];
 $tempLijnen = [];
 $co2Lijnen  = [];
+$vochtLijnen = [];
+$gasLijnen  = [];
 $nr = 0;
 foreach ($mijnMelderLijst as $melder => $naam) {
     $kleur = $kleurVan[$melder] = $kleuren[$nr++ % count($kleuren)];
@@ -139,9 +154,17 @@ foreach ($mijnMelderLijst as $melder => $naam) {
     $tijd   = $laatsteTijd[$melder] ?? null;
     $tempLijnen[] = ['naam' => $naam, 'kleur' => $kleur, 'laatsteTijd' => $tijd, 'waarden' => array_map(fn($b) => $punten[$b][0] ?? null, array_keys($blokken))];
     $co2Lijnen[]  = ['naam' => $naam, 'kleur' => $kleur, 'laatsteTijd' => $tijd, 'waarden' => array_map(fn($b) => $punten[$b][1] ?? null, array_keys($blokken))];
+    foreach ([2 => 'vochtLijnen', 3 => 'gasLijnen'] as $nrWaarde => $doel) {
+        $waarden = array_map(fn($b) => $punten[$b][$nrWaarde] ?? null, array_keys($blokken));
+        if (array_filter($waarden, fn($w) => $w !== null)) {
+            ${$doel}[] = ['naam' => $naam, 'kleur' => $kleur, 'laatsteTijd' => $tijd, 'waarden' => $waarden];
+        }
+    }
 }
 // Met maar één melder houden de grafieken hun eigen kleur (rood / blauw)
 if (count($tempLijnen) === 1) { $tempLijnen[0]['kleur'] = '#e63946'; $co2Lijnen[0]['kleur'] = '#27466f'; }
+if (count($vochtLijnen) === 1) { $vochtLijnen[0]['kleur'] = '#2a9d8f'; }
+if (count($gasLijnen) === 1)   { $gasLijnen[0]['kleur'] = '#8e44ad'; }
 // Test de alarm-weergave met dashBoard.php?demo=rook
 $demoAlarm = (($_GET['demo'] ?? '') === 'rook');
 
@@ -166,8 +189,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 meld($pdo, 'Muziekalarm gestopt', 'info', $bedienMelder);            }
             break;
         case 'volume':
-            $volume = max(0, min(30, (int)($_POST['volume'] ?? 25)));
-            bedien($pdo, $bedienMelder, 'volume = ?', '', [$volume]);
+            $procent = max(0, min(100, (int)($_POST['volume'] ?? 80)));
+            bedien($pdo, $bedienMelder, 'volume = ?, volume_procent = ?', '', [(int)round($procent * 30 / 100), $procent]);
             break;
 
         case 'speel_liedje':
@@ -226,13 +249,13 @@ try {
 
 // De knoppen tonen de instellingen van de gekozen melder
 if ($bedienMelder !== null) {
-    $st = $pdo->prepare("SELECT melder_aan, muziek, volume, gekozen_liedje FROM melder_bediening WHERE melder_id = ?");
+    $st = $pdo->prepare("SELECT melder_aan, muziek, volume, volume_procent, gekozen_liedje FROM melder_bediening WHERE melder_id = ?");
     $st->execute([$bedienMelder]);
     $ms = array_merge($ms, $st->fetch(PDO::FETCH_ASSOC) ?: []);
 }
 
 // Actuele waardes ophalen uit de database om in de invoervelden te tonen
-$actueelVolume = (int)($ms['volume'] ?? 25);
+$actueelVolume = (int)($ms['volume_procent'] ?? round((int)($ms['volume'] ?? 25) * 100 / 30));   // in procent
 $actueelLiedje = (int)($ms['gekozen_liedje'] ?? 1);
 
 $staat        = ['melder' => pgBool($ms['melder_aan']), 'muziek' => pgBool($ms['muziek'])];
@@ -314,6 +337,7 @@ function ico(string $n, string $extra = ''): string {
         'wifi' => '<path d="M12 20h.01M2 8.82a15 15 0 0 1 20 0M5 12.86a10 10 0 0 1 14 0M8.5 16.43a5 5 0 0 1 7 0"/>',
         'therm' => '<path d="M14 4v10.54a4 4 0 1 1-4 0V4a2 2 0 0 1 4 0Z"/>',
         'wind' => '<path d="M17.7 7.7a2.5 2.5 0 1 1 1.8 4.3H2M9.6 4.6A2 2 0 1 1 11 8H2M12.6 19.4A2 2 0 1 0 14 16H2"/>',
+        'drop' => '<path d="M12 22a7 7 0 0 0 7-7c0-2-1-3.9-3-5.5S12.5 5 12 2.5C11.5 5 10 7.9 8 9.5S5 13 5 15a7 7 0 0 0 7 7z"/>',
         'power' => '<path d="M12 2v10M18.4 6.6a9 9 0 1 1-12.77.04"/>',
         'play' => '<polygon points="6 3 20 12 6 21 6 3"/>',
         'stop' => '<rect x="5" y="5" width="14" height="14" rx="2"/>',
@@ -357,7 +381,7 @@ function lijngrafiek(array $lijnen, string $eenheid, string $id, array $labels):
     $alles = [];
     foreach ($lijnen as $lijn) { foreach ($lijn['waarden'] as $v) { if ($v !== null) { $alles[] = $v; } } }
     [$min, $max, $stap] = mooieSchaal((float)min($alles), (float)max($alles));
-    if ($eenheid === ' ppm' && $min < 0) { $min = 0; }
+    if ($eenheid !== ' °C' && $min < 0) { $min = 0; }
     if ($max <= $min) { $max = $min + $stap; }
 
     $x = fn($i) => $L + ($B - $L - $R) * $i / ($n - 1);
@@ -366,7 +390,7 @@ function lijngrafiek(array $lijnen, string $eenheid, string $id, array $labels):
     $o = '<svg viewBox="0 0 ' . $B . ' ' . $H . '" class="chart" role="img" aria-label="Grafiek">';
 
     $aantal = max(1, (int)round(($max - $min) / $stap));
-    $dec = $stap < 1 ? 1 : 0;
+    $dec = $stap < 0.1 ? 2 : ($stap < 1 ? 1 : 0);
     for ($k = 0; $k <= $aantal; $k++) {
         $val = $max - $k * $stap;
         $gy = $T + ($H - $T - $Bo) * $k / $aantal;
@@ -493,6 +517,18 @@ function lijngrafiek(array $lijnen, string $eenheid, string $id, array $labels):
                         <div><small>CO₂-gehalte</small><strong id="co2-waarde"><?php echo $huidigeCo2; ?> <em>ppm</em></strong></div>
                     </div>
                     <?php echo lijngrafiek($co2Lijnen, ' ppm', 'c', $tijdReeks); ?></section>
+                <section class="card chart-card" id="vocht-chart">
+                    <div class="chart-head">
+                        <span class="tile ok"><?php echo ico('drop'); ?></span>
+                        <div><small>Luchtvochtigheid</small><strong><?php echo $huidigeVocht; ?> <em>%</em></strong></div>
+                    </div>
+                    <?php echo lijngrafiek($vochtLijnen, ' %', 'v', $tijdReeks); ?></section>
+                <section class="card chart-card" id="gas-chart">
+                    <div class="chart-head">
+                        <span class="tile info"><?php echo ico('wind'); ?></span>
+                        <div><small>Gas / rook (MQ-2)</small><strong><?php echo $huidigGas; ?> <em>V</em></strong></div>
+                    </div>
+                    <?php echo lijngrafiek($gasLijnen, ' V', 'g', $tijdReeks); ?></section>
             </div>
 
             <!-- BEDIENING + MELDINGEN -->
@@ -522,9 +558,9 @@ function lijngrafiek(array $lijnen, string $eenheid, string $id, array $labels):
 
                     <div class="divider"></div>
 
-                    <h4>Volume</h4>
+                    <h4>Volume (0-100)</h4>
                     <form method="post" class="btn-pair">
-                        <input type="number" name="volume" min="0" max="30" value="<?php echo $actueelVolume; ?>" style="width:80px;padding:8px;">
+                        <input type="number" name="volume" min="0" max="100" value="<?php echo $actueelVolume; ?>" style="width:80px;padding:8px;">
                         <button type="submit" name="actie" value="volume" class="ctrl-btn primary">Volume instellen</button>
                     </form>
 
@@ -737,7 +773,7 @@ function lijngrafiek(array $lijnen, string $eenheid, string $id, array $labels):
             }
 
             // Grafieken niet vervangen zolang er een punt aangeduid is
-            ['temp-chart', 'co2-chart', 'live-pill', 'meldingen-card'].forEach(id => {
+            ['temp-chart', 'co2-chart', 'vocht-chart', 'gas-chart', 'live-pill', 'meldingen-card'].forEach(id => {
                 const nieuwEl = doc.getElementById(id);
                 const huidigEl = document.getElementById(id);
                 if (nieuwEl && huidigEl && nieuwEl.innerHTML !== huidigEl.innerHTML && !huidigEl.querySelector('[data-standaard]')) {
