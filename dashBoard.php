@@ -2,6 +2,7 @@
 session_start();
 // Alleen ingelogde gebruikers mogen het dashboard zien
 if (empty($_SESSION['gebruiker_id'])) { header('Location: login.php'); exit; }
+$_SESSION['csrf'] ??= bin2hex(random_bytes(16));   // nodig om te ontkoppelen via koppel.php
 // Verberg eventuele runtime warnings in productie
 error_reporting(E_ALL & ~E_WARNING & ~E_DEPRECATED);
 date_default_timezone_set('Europe/Brussels');
@@ -436,7 +437,7 @@ function lijngrafiek(array $lijnen, string $eenheid, string $id, array $labels):
         <nav>
             <a href="index.php">Home</a>
             <a href="dashBoard.php" class="active">Dashboard</a>
-            <?php if (!empty($_SESSION['is_admin'])) { ?><a href="admin.php">Admin</a><?php } ?>
+            <?php if (!empty($_SESSION['is_admin'])) { ?><a href="admin.php">Admin</a><a href="qr.php">QR-codes</a><?php } ?>
             <?php if (isset($_SESSION['gebruiker_id'])) { ?><a href="logout.php">Uitloggen</a><?php } else { ?><a href="login.php">Login</a><?php } ?>
         </nav>
     </header>
@@ -580,7 +581,7 @@ function lijngrafiek(array $lijnen, string $eenheid, string $id, array $labels):
 <section class="card list-card" id="melders-card">
 
     <?php if (!$mijnMelderLijst) { ?>
-        <p class="control-warning">Er zijn nog geen melders aan je account gekoppeld.</p>
+        <p class="control-warning">Er zijn nog geen melders aan je account gekoppeld. Scan de QR-code op je melder om hem te koppelen.</p>
     <?php } ?>
 
     <?php foreach ($mijnMelderLijst as $melder => $naam) { ?>
@@ -619,6 +620,16 @@ function lijngrafiek(array $lijnen, string $eenheid, string $id, array $labels):
                     value="melder_naam"
                     class="ctrl-btn primary melder-opslaan">
                 Opslaan
+            </button>
+
+            <input type="hidden" name="csrf" value="<?php echo $_SESSION['csrf']; ?>">
+            <button type="submit"
+                    formaction="koppel.php"
+                    name="actie"
+                    value="ontkoppel"
+                    class="ctrl-btn danger melder-ontkoppel"
+                    onclick="return confirm('Deze melder ontkoppelen van je account?')">
+                Ontkoppel
             </button>
 
         </form>

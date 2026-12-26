@@ -1269,3 +1269,5 @@ img {
 
 /* Dashboard: keuze welke melder je bedient */
 .bedien-keuze { margin-bottom: 16px; }
+/* Ontkoppelen bij Mijn melders */
+.melder-ontkoppel { flex: 0 0 auto; padding: 10px 16px; }
