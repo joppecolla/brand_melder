@@ -19,7 +19,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $_SESSION['email']        = $g['email'];
         $_SESSION['melder_ids']   = json_decode($g['melder_ids'], true) ?: [];
         $_SESSION['is_admin']     = ($g['is_admin'] === true || $g['is_admin'] === 't');
-        header('Location: dashBoard.php');
+        header('Location: ' . naLoginUrl());
         exit;
     }
     $fout = 'E-mailadres of wachtwoord is fout.';

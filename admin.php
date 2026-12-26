@@ -115,6 +115,7 @@ function ico(string $n, string $extra = ''): string {
             <a href="index.php">Home</a>
             <a href="dashBoard.php">Dashboard</a>
             <a href="admin.php" class="active">Admin</a>
+            <a href="qr.php">QR-codes</a>
             <?php if (isset($_SESSION['gebruiker_id'])) { ?><a href="logout.php">Uitloggen</a><?php } else { ?><a href="login.php">Login</a><?php } ?>
         </nav>
     </header>
