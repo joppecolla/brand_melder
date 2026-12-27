@@ -871,12 +871,12 @@ void loop() {
     sendPing("online");
   }
 
-  digitalWrite(LED_BLAUW_PIN, melderAan ? HIGH : LOW);
+    digitalWrite(LED_BLAUW_PIN, (melderAan && !alarmAan) ? HIGH : LOW);   // uit tijdens een alarm
     digitalWrite(LED_ROOD_PIN, alarmAan ? HIGH : LOW);   // rood = alarm
 
   if (onlineModus) {
     internetVerbonden = (WiFi.status() == WL_CONNECTED);
-    digitalWrite(LED_GROEN_PIN, internetVerbonden ? HIGH : LOW);
+    digitalWrite(LED_GROEN_PIN, (internetVerbonden && !alarmAan) ? HIGH : LOW);   // uit tijdens een alarm
   } else {
     digitalWrite(LED_GROEN_PIN, LOW);
   }
