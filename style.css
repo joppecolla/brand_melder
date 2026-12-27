@@ -1,21 +1,23 @@
 /* =========================================================
    BRAND-MELDER
-   Moderne, professionele stijl met rood + donkerblauw
+   Wit, zwart en signaalrood
    ========================================================= */
 
+@import url("https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&display=swap");
+
 :root {
-    --red: #e63946;
-    --red-dark: #c92f3b;
-    --navy: #172b4d;
-    --navy-light: #27466f;
-    --text: #293241;
-    --muted: #667085;
+    --red: #d6001c;
+    --red-dark: #ab0016;
+    --navy: #1c1c1c;
+    --navy-light: #1c1c1c;
+    --text: #1c1c1c;
+    --muted: #5f5f5a;
     --light: #f5f7fa;
     --lighter: #fafbfc;
     --white: #ffffff;
-    --border: #e5e9ef;
+    --border: #d2d2cc;
     --green: #2a9d8f;
-    --shadow: 0 12px 35px rgba(23, 43, 77, 0.08);
+    --shadow: none;
 }
 
 /* =========================
@@ -30,14 +32,14 @@
 
 html {
     scroll-behavior: smooth;
-    scroll-padding-top: 82px;
+    scroll-padding-top: 72px;
 }
 
 body {
-    font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+    font-family: Barlow, "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
     background: var(--white);
     color: var(--text);
-    line-height: 1.65;
+    line-height: 1.5;
     overflow-x: hidden;
 }
 
@@ -59,14 +61,13 @@ img {
     top: 0;
     left: 0;
     width: 100%;
-    height: 72px;
-    padding: 0 4%;
-    background: rgba(255, 255, 255, 0.97);
-    backdrop-filter: blur(12px);
+    height: 60px;
+    padding: 0 24px;
+    background: #fff;
+    border-bottom: 2px solid var(--navy);
     display: flex;
     justify-content: space-between;
     align-items: center;
-    box-shadow: 0 2px 18px rgba(0, 0, 0, 0.08);
     z-index: 1000;
 }
 
@@ -76,10 +77,6 @@ img {
     font-size: 1.35rem;
     font-weight: 800;
     letter-spacing: -0.4px;
-}
-
-.logo-icon {
-    margin-right: 5px;
 }
 
 .sticky-header nav {
@@ -100,63 +97,15 @@ img {
     color: var(--red);
 }
 
-.sticky-header .btn-dashboard {
-    background: var(--red);
-    color: var(--white);
-    padding: 11px 19px;
-    border-radius: 6px;
-    box-shadow: 0 6px 16px rgba(230, 57, 70, 0.2);
-}
-
-.sticky-header .btn-dashboard:hover {
-    background: var(--red-dark);
-    color: var(--white);
-    transform: translateY(-1px);
-}
 
 
 /* =========================
    FOOTER
    ========================== */
 
-.footer {
-    display: grid;
-    grid-template-columns: 1fr auto 1fr;
-    gap: 30px;
-    align-items: center;
-    padding: 35px max(20px, calc((100% - 1120px) / 2));
-    background: #101f37;
-    color: rgba(255, 255, 255, 0.7);
-}
-
-.footer strong {
-    color: var(--white);
-    font-size: 1.05rem;
-}
-
-.footer p {
-    margin-top: 5px;
-    font-size: 0.82rem;
-}
-
-.footer-links {
-    display: flex;
-    gap: 22px;
-}
-
-.footer-links a {
-    text-decoration: none;
-    color: rgba(255, 255, 255, 0.72);
-    font-size: 0.83rem;
-}
-
-.footer-links a:hover {
-    color: var(--white);
-}
-
-.copyright {
-    text-align: right;
-}
+.footer { display: flex; flex-wrap: wrap; gap: 6px 24px; align-items: baseline; padding: 20px 24px; border-top: 2px solid var(--navy); font-size: .9rem; }
+.footer-links { display: flex; gap: 16px; }
+.copyright { margin-left: auto; }
 
 
 /* =========================
@@ -169,11 +118,10 @@ img {
 
 /* Gsm: de links komen op een tweede rij onder het logo */
 @media (max-width: 800px) {
-    .sticky-header,
-    .sticky-header.scrolled {
+    .sticky-header {
         flex-wrap: wrap;
-        height: 96px;
-        padding: 8px 16px 0;
+        height: 84px;
+        padding: 6px 16px 0;
     }
 
     .sticky-header nav {
@@ -187,19 +135,9 @@ img {
 
     .sticky-header nav a { padding: 8px 0; font-size: .86rem; }
 
-    html { scroll-padding-top: 106px; }
+    html { scroll-padding-top: 94px; }
 
-    .footer {
-        grid-template-columns: 1fr;
-        text-align: center;
-    }
-
-    .footer-links {
-        justify-content: center;
-        flex-wrap: wrap;
-    }
-
-    .copyright { text-align: center; }
+    .copyright { margin-left: 0; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -211,9 +149,7 @@ img {
 /* =========================================================
    BOVENBALK
    ========================================================= */
-.sticky-header { transition: height .25s ease, box-shadow .25s ease; }
-@media (min-width: 801px) { .sticky-header.scrolled { height: 58px; } }
-.sticky-header nav a.active:not(.btn-dashboard) { color: var(--red); box-shadow: 0 2px 0 var(--red); }
+.sticky-header nav a.active { color: var(--red); box-shadow: 0 2px 0 var(--red); }
 
 /* =========================================================
    DASHBOARD: bediening (muziek + rookmelder)
@@ -251,23 +187,22 @@ img {
 /* =========================================================
    DASHBOARD (professioneel, licht)
    ========================================================= */
-.dash-page { min-height: calc(100vh - 72px); margin-top: 72px; background: #f2f4f8; padding-bottom: 90px; }
+.dash-page { min-height: calc(100vh - 60px); margin-top: 60px; background: #ecece8; padding-bottom: 90px; }
 .ico { width: 22px; height: 22px; flex: 0 0 auto; }
 .alarm-bar { display: flex; align-items: center; justify-content: center; gap: 12px; padding: 14px 20px; background: var(--red);
     color: #fff; font-size: .95rem; animation: barpulse 1.4s ease-in-out infinite; }
 @keyframes barpulse { 50% { background: var(--red-dark); } }
 
-.dash-banner { position: relative; padding: 36px 4% 100px; color: #fff; background: var(--navy); }
+.dash-banner { position: relative; padding: 30px 16px 22px; }
 .dash-banner-inner { width: min(1120px, 100%); margin: 0 auto; }
-.dash-banner h1 { font-size: clamp(1.8rem, 3.5vw, 2.4rem); line-height: 1.15; margin: 10px 0 4px; }
-.dash-banner p { color: rgba(255,255,255,.8); }
-.live-pill { display: inline-flex; align-items: center; gap: 9px; padding: 6px 14px; border-radius: 999px;
-    background: rgba(255,255,255,.12); border: 1px solid rgba(255,255,255,.25); font-size: .8rem; font-weight: 600; }
-.live-pill i, .online { width: 8px; height: 8px; border-radius: 50%; background: #3ddc97; box-shadow: 0 0 0 4px rgba(61,220,151,.2); display: inline-block; }
+.dash-banner h1 { font-size: clamp(1.8rem, 3.5vw, 2.4rem); line-height: 1.15; margin: 4px 0; }
+.dash-banner p { color: var(--muted); }
+.live-pill { display: inline-flex; align-items: center; gap: 9px; font-size: .9rem; }
+.live-pill i, .online { width: 8px; height: 8px; border-radius: 50%; background: #3ddc97; display: inline-block; }
 .online { margin-right: 8px; }
 
-.dash-wrap { width: min(1120px, calc(100% - 32px)); margin: -70px auto 0; position: relative; }
-.card { background: #fff; border: 1px solid #e9edf3; border-radius: 10px; padding: 24px; box-shadow: 0 1px 3px rgba(23,43,77,.08); }
+.dash-wrap { width: min(1120px, calc(100% - 32px)); margin: 0 auto; }
+.card { background: #fff; border: 1px solid var(--border); border-radius: 3px; padding: 22px; }
 .card-title { color: var(--navy); font-size: 1.05rem; margin-bottom: 14px; }
 .dash-top { display: grid; grid-template-columns: 1.1fr 1fr; gap: 20px; }
 .dash-bottom { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-top: 20px; }
@@ -300,7 +235,7 @@ img {
 .chev { color: #b8c0cc; width: 18px; height: 18px; }
 .tile { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 8px; background: #fdecee; color: var(--red); flex: 0 0 44px; }
 .tile.ok { background: #e6f5f2; color: var(--green); } .tile.uit { background: #fdeee9; color: #e76f51; }
-.tile.blue { background: #e8eef7; color: var(--navy-light); } .tile.info { background: #eef1f5; color: var(--muted); }
+.tile.blue { background: #ecece8; color: var(--navy-light); } .tile.info { background: #eef1f5; color: var(--muted); }
 .tile.sm { width: 38px; height: 38px; flex-basis: 38px; border-radius: 8px; } .tile.sm .ico { width: 19px; height: 19px; }
 .txt-ok { color: var(--green) !important; } .txt-alarm { color: var(--red) !important; } .txt-uit { color: #e76f51 !important; }
 .bar { height: 6px; margin-top: 7px; background: #e8ecf2; border-radius: 9px; overflow: hidden; }
@@ -323,7 +258,7 @@ img {
 /* bediening */
 .btn-pair { display: flex; gap: 10px; margin-top: 6px; }
 .ctrl-btn { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 0 18px;
-    border-radius: 8px; border: 1.5px solid #dfe4ec; background: #fff; color: var(--navy); font: inherit; font-weight: 700; cursor: pointer; transition: .2s; }
+    border-radius: 3px; border: 1.5px solid #8b8b86; background: #fff; color: var(--navy); font: inherit; font-weight: 700; cursor: pointer; transition: .2s; }
 .ctrl-btn .ico { width: 17px; height: 17px; }
 .ctrl-btn:hover:not(:disabled) { border-color: var(--navy); }
 .ctrl-btn.primary { background: var(--navy); border-color: var(--navy); color: #fff; }
@@ -348,7 +283,7 @@ img {
     }
 @media (prefers-reduced-motion: reduce) { .chart .line, .eq i, .gauge, .alarm-bar { animation: none !important; } .chart .line { stroke-dashoffset: 0; } }
 /* Rode stip voor "offline" op het dashboard */
-.offline { width: 8px; height: 8px; border-radius: 50%; background: #e76f51; box-shadow: 0 0 0 4px rgba(231,111,81,.2); display: inline-block; margin-right: 8px; }
+.offline { width: 8px; height: 8px; border-radius: 50%; background: #e76f51; display: inline-block; margin-right: 8px; }
 
 #temp-chart,
 #co2-chart {
@@ -515,7 +450,7 @@ img {
 .melder-ontkoppel { flex: 0 0 auto; padding: 10px 16px; }
 
 @media (max-width: 800px) {
-    .dash-page { margin-top: 96px; }
+    .dash-page { margin-top: 84px; }
 }
 
 /* Mijn melders op gsm: knoppen onder het naamveld */
@@ -543,47 +478,62 @@ a.ctrl-btn { text-decoration: none; margin-top: 10px; }
 @media (max-width: 860px) { .admin-instellingen { grid-template-columns: 1fr; } }
 
 
-/* =========================
-   HOMEPAGE
-   ========================== */
-.home-kop { margin-top: 72px; padding: 72px 20px; background: var(--navy); color: #fff; }
-.home-kop-inhoud, .home-blok { width: min(860px, 100%); margin: 0 auto; }
-.home-kop-inhoud.met-foto { display: grid; grid-template-columns: 1.2fr 1fr; gap: 40px; align-items: center; width: min(1040px, 100%); }
-.home-kop img { display: block; width: 100%; border-radius: 10px; }
-.home-kop h1 { font-size: clamp(2rem, 4.5vw, 3.1rem); line-height: 1.15; max-width: 16em; }
-.home-kop p { max-width: 34em; margin: 18px 0 28px; color: rgba(255,255,255,.85); font-size: 1.08rem; }
-.home-knop { display: inline-block; padding: 12px 22px; border-radius: 8px; background: var(--red); color: #fff; font-weight: 700; text-decoration: none; }
-.home-knop:hover { background: var(--red-dark); }
-
-.balk { overflow: hidden; background: var(--red); color: #fff; }
-.balk-spoor { display: flex; width: max-content; animation: balk 60s linear infinite; }
-.balk-spoor:hover { animation-play-state: paused; }
-.balk ul { display: flex; list-style: none; }
-.balk li { white-space: nowrap; padding: 13px 0; font-weight: 600; }
-.balk li::after { content: "|"; margin: 0 28px; opacity: .5; }
-@keyframes balk { to { transform: translateX(-50%); } }
-
-.home-blok { width: min(860px, calc(100% - 40px)); padding: 52px 0; border-bottom: 1px solid var(--border); }
-.home-blok:last-child { border-bottom: 0; }
-.home-blok h2 { color: var(--navy); font-size: 1.6rem; margin-bottom: 20px; }
-.home-lijst { display: grid; grid-template-columns: 1fr 1fr; gap: 26px 40px; }
-.home-lijst dt { color: var(--navy); font-weight: 700; margin-bottom: 4px; }
-.home-lijst dd { color: var(--muted); }
-.home-stappen { padding-left: 1.3em; display: grid; gap: 10px; }
-
-@media (max-width: 800px) {
-    .home-kop { margin-top: 96px; padding: 44px 20px; }
-    .home-kop-inhoud.met-foto, .home-lijst { grid-template-columns: 1fr; }
-}
-@media (prefers-reduced-motion: reduce) {
-    .balk-spoor { animation: none; width: auto; }
-    .balk ul { flex-wrap: wrap; justify-content: center; padding: 6px 12px; }
-    .balk ul[aria-hidden] { display: none; }
-}
-
 /* Gsm: kopjes en keuzeknoppen mogen niet breder worden dan het scherm */
 @media (max-width: 600px) {
     .section-row { flex-direction: column; gap: 2px; }
     .segmented { flex-wrap: wrap; border-radius: 12px; }
     .segmented button { padding: 8px 12px; border-radius: 8px; }
+}
+
+
+/* =========================
+   HOMEPAGE
+   ========================== */
+.home { margin-top: 60px; }
+.home-wrap { width: min(1168px, 100%); margin: 0 auto; padding: 0 24px 60px; }
+.home h1 { margin: 44px 0 12px; font-size: clamp(1.8rem, 3.4vw, 2.6rem); font-weight: 600; line-height: 1.15; }
+.home-intro { max-width: 38em; font-size: 1.12rem; }
+.home-intro a, .home-tekst a { color: var(--red); }
+
+/* draaiende balk */
+.balk { overflow: hidden; background: #1c1c1c; color: #fff; }
+.balk-spoor { display: flex; width: max-content; animation: balk 75s linear infinite; }
+.balk-spoor:hover { animation-play-state: paused; }
+.balk ul { display: flex; list-style: none; }
+.balk li { white-space: nowrap; padding: 9px 0; font-size: .98rem; font-weight: 500; }
+.balk li::after { content: ""; display: inline-block; width: 1px; height: 1em; margin: 0 28px; background: #8b8b86; vertical-align: -2px; }
+@keyframes balk { to { transform: translateX(-50%); } }
+
+/* foto van de melder met genummerde onderdelen */
+.toestel { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 32px; align-items: center; margin-top: 28px; }
+.toestel-foto { position: relative; }
+.toestel-foto img { display: block; width: 100%; height: auto; }
+.toestel-foto span { position: absolute; transform: translate(-50%, -50%); width: 28px; height: 28px; display: grid; place-items: center; border-radius: 50%; background: #fff; color: #1c1c1c; font-size: .9rem; font-weight: 700; }
+.toestel ol { list-style: none; counter-reset: deel; }
+.toestel li { counter-increment: deel; position: relative; padding: 9px 0 9px 32px; border-top: 1px solid var(--border); line-height: 1.35; color: var(--muted); }
+.toestel li::before { content: counter(deel); position: absolute; left: 0; color: var(--red); font-weight: 700; }
+.toestel li strong { display: block; color: var(--navy); font-weight: 600; }
+
+.home-tekst { max-width: 40em; margin-top: 48px; font-size: 1.05rem; }
+.home-tekst h2 { font-size: 1.4rem; font-weight: 600; margin-bottom: 8px; }
+.home-tekst p { margin-bottom: 28px; }
+.home-tekst p:last-child { margin-bottom: 0; }
+.home-tekst table { width: 100%; border-collapse: collapse; margin-bottom: 14px; }
+.home-tekst td { padding: 9px 0; border-top: 1px solid var(--border); }
+.home-tekst tr:last-child td { border-bottom: 1px solid var(--border); }
+.home-dashboard { margin-top: 48px; }
+.home-dashboard img { display: block; width: 100%; height: auto; border: 1px solid var(--border); }
+.home-dashboard figcaption { margin-top: 8px; color: var(--muted); font-size: .92rem; }
+
+@media (max-width: 860px) { .toestel { grid-template-columns: minmax(0, 1fr); gap: 16px; } }
+@media (max-width: 800px) {
+    .home { margin-top: 84px; }
+    .home-wrap { padding: 0 16px 40px; }
+    .home h1 { margin-top: 28px; }
+    .toestel-foto span { width: 22px; height: 22px; font-size: .78rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .balk-spoor { animation: none; width: auto; }
+    .balk ul { flex-wrap: wrap; padding: 4px 16px; }
+    .balk ul[aria-hidden] { display: none; }
 }

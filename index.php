@@ -1,27 +1,33 @@
 <?php session_start();
 // Tekst in de draaiende balk: eerst over onze melder, dan over rookmelders in het algemeen
 $balk = [
-    'Volg je Brand-Melder live op je gsm',
+    'De Brand-Melder speelt muziek in plaats van te piepen',
     'Rookmelders zijn verplicht in alle Belgische woningen',
-    'E-mail zodra het alarm afgaat',
+    'Niet thuis? Je krijgt een mail als het alarm blijft afgaan',
     'Als je slaapt, ruik je geen rook',
-    'Geen saaie piep, maar muziek',
     'Test je rookmelder elke maand',
-    'Blijft waken, ook zonder wifi',
+    'De Brand-Melder werkt ook zonder wifi',
     'Hang op elke verdieping minstens één rookmelder',
-    'Meet rook, temperatuur, CO₂ en vocht',
     'Vervang je rookmelder na 10 jaar',
     'Brand? Ga naar buiten en bel 112',
 ];
-// Zet een eigen foto van de melder in de map als melder.jpg, dan verschijnt ze vanzelf
-$foto = is_file(__DIR__ . '/melder.jpg');
+// Onderdelen op de foto: naam, wat het doet, plaats van het nummer (% van links, % van boven)
+$onderdelen = [
+    ['MQ-2', 'meet rook en gas', 7, 61],
+    ['DHT20', 'meet temperatuur en vocht', 37, 13],
+    ['ENS160 + AHT20', 'meet CO₂, temperatuur en vocht', 53, 4],
+    ['MP3-speler', 'speelt de 14 liedjes op de SD-kaart', 40, 33],
+    ['Luidspreker', 'laat het alarm horen', 85, 31],
+    ['ESP32-S3', 'verwerkt alles en stuurt het door via wifi', 63, 53],
+    ['Knop', 'zet het alarm vijf minuten stil', 43, 71],
+];
 ?>
 <!DOCTYPE html>
 <html lang="nl">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Brand-Melder | Rookmelder die je op je gsm volgt</title>
+    <title>Brand-Melder</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -36,24 +42,9 @@ $foto = is_file(__DIR__ . '/melder.jpg');
         </nav>
     </header>
 
-    <main>
+    <main class="home">
 
-        <section class="home-kop">
-            <div class="home-kop-inhoud<?php echo $foto ? ' met-foto' : ''; ?>">
-                <div>
-                    <h1>Een rookmelder die je op je gsm kunt volgen</h1>
-                    <p>
-                        De Brand-Melder meet rook, temperatuur en lucht in de kamer.
-                        Gaat er iets mis, dan speelt hij muziek, gaan de rode
-                        lampjes aan en krijg je een e-mail.
-                    </p>
-                    <a href="dashBoard.php" class="home-knop">Naar het dashboard</a>
-                </div>
-                <?php if ($foto) { ?><img src="melder.jpg" alt="Onze Brand-Melder"><?php } ?>
-            </div>
-        </section>
-
-        <section class="balk" aria-label="Over de Brand-Melder en rookmelders">
+        <section class="balk" aria-label="Weetjes over de Brand-Melder en rookmelders">
             <div class="balk-spoor">
                 <?php foreach ([false, true] as $herhaling) { ?>
                     <ul<?php echo $herhaling ? ' aria-hidden="true"' : ''; ?>>
@@ -63,64 +54,58 @@ $foto = is_file(__DIR__ . '/melder.jpg');
             </div>
         </section>
 
-        <section class="home-blok">
-            <h2>Wat hij doet</h2>
-            <dl class="home-lijst">
-                <div>
-                    <dt>Rook en gas opmerken</dt>
-                    <dd>Een MQ-2-sensor slaat alarm bij rook of gas. De eerste drie minuten warmt hij op.</dd>
-                </div>
-                <div>
-                    <dt>Temperatuur en lucht meten</dt>
-                    <dd>Boven 35 °C of bij te veel CO₂ gaat het alarm ook af. De luchtvochtigheid zie je erbij.</dd>
-                </div>
-                <div>
-                    <dt>Waarschuwen</dt>
-                    <dd>Muziek uit de speaker, rode lampjes en een e-mail naar wie de melder gekoppeld heeft.</dd>
-                </div>
-                <div>
-                    <dt>Even stil bij vals alarm</dt>
-                    <dd>Aangebrande toast? Met één druk op de knop is hij vijf minuten stil en kun je verluchten.</dd>
-                </div>
-            </dl>
-        </section>
+        <div class="home-wrap">
 
-        <section class="home-blok">
-            <h2>Zo begin je</h2>
-            <ol class="home-stappen">
-                <li>Maak een account aan.</li>
-                <li>Scan de QR-code op je melder om hem te koppelen.</li>
-                <li>Volg de metingen op het dashboard en kies daar het volume en het liedje.</li>
-            </ol>
-        </section>
-
-        <section class="home-blok">
-            <h2>Over dit project</h2>
-            <p>
-                We bouwden de Brand-Melder zelf met een ESP32-S3, voor het vak
-                IoT Technologie. Het is een schoolproject en geen gekeurde
-                rookmelder: hang dus altijd ook een echte rookmelder.
+            <h1>Zelfgebouwde rookmelder met eigen dashboard</h1>
+            <p class="home-intro">
+                De Brand-Melder meet rook, gas, temperatuur en CO₂. Bij gevaar speelt
+                hij muziek. Zet niemand hem binnen een minuut stil, dan zie je het alarm
+                op je <a href="dashBoard.php">dashboard</a> en krijg je een mail.
             </p>
-        </section>
 
+            <section class="toestel">
+                <div class="toestel-foto">
+                    <img src="melder.jpg" width="920" height="650" alt="Het prototype van de Brand-Melder: printplaat met ESP32-S3, sensoren en luidspreker">
+                    <?php foreach ($onderdelen as $i => [$naam, $doet, $x, $y]) { ?><span style="left: <?php echo $x; ?>%; top: <?php echo $y; ?>%" aria-hidden="true"><?php echo $i + 1; ?></span><?php } ?>
+                </div>
+                <ol>
+                    <?php foreach ($onderdelen as [$naam, $doet]) { ?><li><strong><?php echo $naam; ?></strong> <?php echo $doet; ?></li><?php } ?>
+                </ol>
+            </section>
+
+            <section class="home-tekst">
+                <h2>Wanneer gaat het alarm af?</h2>
+                <table>
+                    <tr><td>Rook of gas</td><td>boven 2,0 V op de MQ-2</td></tr>
+                    <tr><td>Temperatuur</td><td>boven 35 °C</td></tr>
+                    <tr><td>CO₂</td><td>boven 1000 ppm</td></tr>
+                </table>
+                <p>Dit zijn de standaardwaarden. De grens voor rook en CO₂ kan de beheerder aanpassen.</p>
+            </section>
+
+            <figure class="home-dashboard">
+                <img src="dashboard.png" width="1600" height="594" loading="lazy" alt="Dashboard met grafieken van temperatuur en CO₂">
+                <figcaption>Het dashboard toont de metingen van de laatste 24 uur. Dit zijn voorbeeldgegevens.</figcaption>
+            </figure>
+
+            <section class="home-tekst">
+                <h2>Een melder koppelen</h2>
+                <p>
+                    <a href="register.php">Maak een account</a> en scan de QR-code op de
+                    melder. Daarna zie je de metingen en kies je zelf het volume en het liedje.
+                </p>
+                <h2>Over dit project</h2>
+                <p>
+                    De Brand-Melder is een schoolproject voor het vak IoT Technologie.
+                    Het is een prototype en geen gekeurde rookmelder.
+                </p>
+            </section>
+        </div>
     </main>
 
     <footer class="footer">
-        <div>
-            <strong>Brand-Melder</strong>
-            <p>Schoolproject IoT Technologie</p>
-        </div>
-        <div class="footer-links">
-            <a href="dashBoard.php">Dashboard</a>
-            <a href="login.php">Login</a>
-        </div>
-        <p class="copyright">© <?php echo date("Y"); ?> Brand-Melder</p>
+        <p>Brand-Melder, schoolproject IoT Technologie, <?php echo date("Y"); ?></p>
     </footer>
 
-    <script>
-    // Bovenbalk wordt compacter bij scrollen
-    const topbar = document.getElementById('topbar');
-    addEventListener('scroll', () => topbar.classList.toggle('scrolled', scrollY > 30), {passive:true});
-    </script>
 </body>
 </html>
