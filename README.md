@@ -35,7 +35,7 @@ Via het webdashboard kan de gebruiker de actuele meetwaarden opvolgen, historisc
 | Buzzer | GPIO 1 | Akoestisch alarm |
 | Blauwe LED | GPIO 4 | Indicatie melder ingeschakeld |
 | Groene LED | GPIO 5 | Indicatie wifi-verbinding |
-| Knop 1 | GPIO 16 | Handmatig alarm / 10 seconden dempen |
+| Knop 1 | GPIO 16 | Handmatig alarm / 5 minuten dempen |
 | Knop 2 | GPIO 15 | Wisselen tussen online en lokale modus |
 
 ## 📡 Systeemarchitectuur & Gegevensstroom
