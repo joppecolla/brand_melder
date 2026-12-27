@@ -486,7 +486,7 @@ function lijngrafiek(array $lijnen, string $eenheid, string $id, array $labels):
                     <?php if (count($mijnMelderLijst) > 1) { ?>
                     <form method="get" action="dashBoard.php#bediening" class="regel">
                         <label for="kiesMelder">Melder</label>
-                        <select id="kiesMelder" name="melder" onchange="this.form.submit()">
+                        <select id="kiesMelder" name="melder" onchange="this.form.requestSubmit()">
                             <?php foreach ($mijnMelderLijst as $id => $naam) { ?>
                             <option value="<?php echo htmlspecialchars($id); ?>" <?php echo (string)$id === $bedienMelder ? 'selected' : ''; ?>><?php echo htmlspecialchars($naam); ?></option>
                             <?php } ?>
@@ -517,12 +517,13 @@ function lijngrafiek(array $lijnen, string $eenheid, string $id, array $labels):
                         <label for="volume">Volume</label>
                         <input type="hidden" name="actie" value="volume">
                         <input type="range" id="volume" name="volume" min="0" max="100" value="<?php echo $actueelVolume; ?>"
-                               oninput="volumeGetal.value = this.value" onchange="this.form.submit()">
+                               oninput="volumeGetal.value = this.value" onchange="this.form.requestSubmit()">
                         <output id="volumeGetal" for="volume"><?php echo $actueelVolume; ?></output>
                     </form>
                     <p class="uitleg">Een alarm klinkt altijd luid, ook als het volume laag staat.</p>
 
-                    <?php if ($bedieningInfo) { ?><p class="waarschuwing"><?php echo $bedieningInfo; ?></p><?php } ?>
+                    <div id="bediening-info"><?php if ($bedieningInfo) { ?><p class="waarschuwing"><?php echo $bedieningInfo; ?></p><?php } ?></div>
+                    <p class="waarschuwing" id="bediening-fout" role="alert" hidden>Dat is niet gelukt. Controleer je verbinding en probeer opnieuw.</p>
                 </section>
 
                 <!-- MELDINGEN -->
@@ -642,34 +643,72 @@ function lijngrafiek(array $lijnen, string $eenheid, string $id, array $labels):
         });
     });
 
-    // Elke 5 s vernieuwen zonder de pagina te herladen
-    setInterval(async () => {
-        try {
-            const response = await fetch(window.location.pathname + '?t=' + Date.now(), { cache: 'no-store' });
-            const doc = new DOMParser().parseFromString(await response.text(), 'text/html');
+    // Nieuwe gegevens in de pagina zetten zonder te herladen
+    function werkBij(doc) {
+        const nieuweHero = doc.getElementById('status-hero');
+        const huidigeHero = document.getElementById('status-hero');
+        if (nieuweHero && huidigeHero) huidigeHero.className = nieuweHero.className;
 
-            const nieuwAlarm = doc.getElementById('alarm-wrap');
-            const huidigAlarm = document.getElementById('alarm-wrap');
-            if (nieuwAlarm && huidigAlarm && nieuwAlarm.innerHTML !== huidigAlarm.innerHTML) {
-                huidigAlarm.innerHTML = nieuwAlarm.innerHTML;
+        // Grafieken niet vervangen zolang er een punt aangeduid is
+        ['alarm-wrap', 'status-hero', 'temp-chart', 'co2-chart', 'vocht-chart', 'gas-chart', 'live-pill',
+         'meldingen-card', 'meet-tabel', 'muziek-schakelaar', 'bediening-info'].forEach(id => {
+            const nieuwEl = doc.getElementById(id);
+            const huidigEl = document.getElementById(id);
+            if (nieuwEl && huidigEl && nieuwEl.innerHTML !== huidigEl.innerHTML && !huidigEl.querySelector('[data-standaard]')) {
+                huidigEl.innerHTML = nieuwEl.innerHTML;
             }
+        });
+    }
 
-            const nieuweHero = doc.getElementById('status-hero');
-            const huidigeHero = document.getElementById('status-hero');
-            if (nieuweHero && huidigeHero && nieuweHero.innerHTML !== huidigeHero.innerHTML) {
-                huidigeHero.className = nieuweHero.className;
-                huidigeHero.innerHTML = nieuweHero.innerHTML;
-            }
+    async function haalPagina(url, opties = {}) {
+        const antwoord = await fetch(url, { cache: 'no-store', ...opties });
+        if (!antwoord.ok) throw new Error('Server gaf ' + antwoord.status);
+        if (antwoord.url.includes('login.php')) { location.href = 'login.php'; throw new Error('Niet meer ingelogd'); }
+        return new DOMParser().parseFromString(await antwoord.text(), 'text/html');
+    }
 
-            // Grafieken niet vervangen zolang er een punt aangeduid is
-            ['temp-chart', 'co2-chart', 'vocht-chart', 'gas-chart', 'live-pill', 'meldingen-card',
-             'meet-tabel', 'muziek-schakelaar'].forEach(id => {
-                const nieuwEl = doc.getElementById(id);
-                const huidigEl = document.getElementById(id);
-                if (nieuwEl && huidigEl && nieuwEl.innerHTML !== huidigEl.innerHTML && !huidigEl.querySelector('[data-standaard]')) {
-                    huidigEl.innerHTML = nieuwEl.innerHTML;
+    // Bediening op de achtergrond versturen, een voor een en in volgorde
+    let wachtrij = Promise.resolve();
+    let laatsteActie = 0;
+    document.getElementById('bediening').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const data = new FormData(e.target, e.submitter);
+        const actie = data.get('actie');              // leeg als je een andere melder kiest
+        const nr = ++laatsteActie;
+        wachtrij = wachtrij.then(async () => {
+            const fout = document.getElementById('bediening-fout');
+            try {
+                const doc = actie
+                    ? await haalPagina(location.pathname, { method: 'POST', body: data })
+                    : await haalPagina(location.pathname + '?' + new URLSearchParams(data));
+                fout.hidden = true;
+                if (nr !== laatsteActie) return;      // er is intussen al op iets anders geklikt
+
+                const focus = document.activeElement.closest('#muziek-schakelaar') ? document.activeElement.value : null;
+                werkBij(doc);
+                if (focus) {
+                    const knoppen = document.getElementById('muziek-schakelaar');
+                    (knoppen.querySelector(`[value="${focus}"]`) || knoppen.querySelector('.zwart')).focus();
                 }
-            });
+                if (actie !== 'volume') document.getElementById('liedje').value = doc.getElementById('liedje').value;
+                if (!actie) {
+                    document.getElementById('volume').value = doc.getElementById('volume').value;
+                    document.getElementById('volumeGetal').value = doc.getElementById('volume').value;
+                }
+            } catch (error) {
+                fout.hidden = false;
+                console.error('Bediening niet verstuurd:', error);
+            }
+        });
+    });
+
+    // Elke 5 s vernieuwen
+    setInterval(async () => {
+        const nr = laatsteActie;
+        try {
+            await wachtrij;
+            const doc = await haalPagina(location.pathname + '?t=' + Date.now());
+            if (nr === laatsteActie) werkBij(doc);    // anders zijn deze gegevens al verouderd
         } catch (error) {
             console.error('Fout bij achtergrond-update:', error);
         }
