@@ -30,18 +30,17 @@ function meld(PDO $pdo, string $tekst, string $niveau, ?string $melderId = null)
                                                         ORDER BY created_at DESC OFFSET 20)")->execute([$melderId]);
 }
 
-// Bediening per melder (muziek, liedje, volume, aan/uit): elke melder krijgt zijn eigen rij
+// Bediening per melder (muziek, liedje, volume): elke melder krijgt zijn eigen rij
 function bedieningVan(PDO $pdo, ?string $melderId, array $old): array {
     if ($melderId === null) { return $old; }
     $pdo->exec("CREATE TABLE IF NOT EXISTS melder_bediening (
         melder_id      text PRIMARY KEY,
-        melder_aan     boolean NOT NULL DEFAULT true,
         muziek         boolean NOT NULL DEFAULT false,
         volume         integer NOT NULL DEFAULT 25,
         gekozen_liedje integer NOT NULL DEFAULT 1
     )");
     $pdo->prepare("INSERT INTO melder_bediening (melder_id) VALUES (?) ON CONFLICT (melder_id) DO NOTHING")->execute([$melderId]);
-    $st = $pdo->prepare("SELECT melder_aan, muziek, volume, gekozen_liedje FROM melder_bediening WHERE melder_id = ?");
+    $st = $pdo->prepare("SELECT muziek, volume, gekozen_liedje FROM melder_bediening WHERE melder_id = ?");
     $st->execute([$melderId]);
     return array_merge($old, $st->fetch(PDO::FETCH_ASSOC));
 }
@@ -182,7 +181,8 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     }
     echo json_encode([
         'ok' => true,
-        'melder' => pgBool($r['melder_aan']),
+        // De melder staat altijd aan; de ESP-code verwacht dit veld nog
+        'melder' => true,
         'muziek' => pgBool($r['muziek']),
         'gekozen_liedje' => (int)($r['gekozen_liedje'] ?? 0),
         'volume' => (int)($r['volume'] ?? 25),
@@ -338,7 +338,6 @@ try {
     if (!$old) { throw new RuntimeException('melder_status heeft geen rij met id = 1'); }
 
     $status      = (($in['status'] ?? 'online') === 'lokaal') ? 'lokaal' : 'online';
-    $apparaatAan = array_key_exists('melder_aan', $in) ? (bool)$in['melder_aan'] : pgBool($old['apparaat_aan']);
     $alarm       = (bool)($in['alarm'] ?? false);
     $gedempt     = $alarm && (bool)($in['gedempt'] ?? false);
     $reden       = $alarm ? substr(preg_replace('/[^a-z0-9]/', '', strtolower((string)($in['reden'] ?? ''))), 0, 20) : '';        
@@ -381,12 +380,12 @@ try {
 
     $stap = 'meldingen opslaan';
     // Vorige toestand van DEZE melder (zodat meldingen van verschillende melders niet door elkaar lopen)
-    $vorig = ['alarm' => $old['alarm_actief'], 'gedempt' => $old['alarm_gedempt'], 'modus' => $old['apparaat_modus'], 'aan' => $old['apparaat_aan']];
+    $vorig = ['alarm' => $old['alarm_actief'], 'gedempt' => $old['alarm_gedempt'], 'modus' => $old['apparaat_modus']];
     if ($melderId !== null) {
         try {
-            $st = $pdo->prepare("SELECT alarm, gedempt, modus, aan FROM melder_toestand WHERE melder_id = ?");
+            $st = $pdo->prepare("SELECT alarm, gedempt, modus FROM melder_toestand WHERE melder_id = ?");
             $st->execute([$melderId]);
-            $vorig = $st->fetch(PDO::FETCH_ASSOC) ?: ['alarm' => false, 'gedempt' => false, 'modus' => 'online', 'aan' => $apparaatAan];
+            $vorig = $st->fetch(PDO::FETCH_ASSOC) ?: ['alarm' => false, 'gedempt' => false, 'modus' => 'online'];
         } catch (Throwable $e) {
             error_log('api.php vorige toestand: ' . $e->getMessage());
         }
@@ -418,14 +417,11 @@ try {
     } elseif ($status === 'online' && $vorig['modus'] === 'lokaal') {
         meld($pdo, 'Melder weer online', 'ok', $melderId);
     }
-    if ($apparaatAan !== pgBool($vorig['aan'])) {
-        meld($pdo, $apparaatAan ? 'Melder ingeschakeld' : 'Melder uitgeschakeld', 'info', $melderId);
-    }
 
     $stap = 'melder_status bijwerken';
-    $pdo->prepare("UPDATE melder_status SET laatste_contact = now(), apparaat_modus = ?, apparaat_aan = CAST(? AS boolean),
+    $pdo->prepare("UPDATE melder_status SET laatste_contact = now(), apparaat_modus = ?,
                     alarm_actief = CAST(? AS boolean), alarm_gedempt = CAST(? AS boolean), alarm_reden = ? WHERE id = 1")
-        ->execute([$status, $apparaatAan ? 'true' : 'false', $alarm ? 'true' : 'false', $gedempt ? 'true' : 'false', $reden]);
+        ->execute([$status, $alarm ? 'true' : 'false', $gedempt ? 'true' : 'false', $reden]);
 
     if ($melderId !== null) {
         $stap = 'melder_toestand bijwerken';
@@ -437,12 +433,11 @@ try {
             gedempt          boolean NOT NULL DEFAULT false,
             reden            text NOT NULL DEFAULT ''
         )");
-        $pdo->exec("ALTER TABLE melder_toestand ADD COLUMN IF NOT EXISTS aan boolean NOT NULL DEFAULT true");
-        $pdo->prepare("INSERT INTO melder_toestand (melder_id, laatste_contact, modus, alarm, gedempt, reden, aan)
-                       VALUES (?, now(), ?, CAST(? AS boolean), CAST(? AS boolean), ?, CAST(? AS boolean))
+        $pdo->prepare("INSERT INTO melder_toestand (melder_id, laatste_contact, modus, alarm, gedempt, reden)
+                       VALUES (?, now(), ?, CAST(? AS boolean), CAST(? AS boolean), ?)
                        ON CONFLICT (melder_id) DO UPDATE SET laatste_contact = now(), modus = EXCLUDED.modus,
-                           alarm = EXCLUDED.alarm, gedempt = EXCLUDED.gedempt, reden = EXCLUDED.reden, aan = EXCLUDED.aan")
-            ->execute([$melderId, $status, $alarm ? 'true' : 'false', $gedempt ? 'true' : 'false', $reden, $apparaatAan ? 'true' : 'false']);
+                           alarm = EXCLUDED.alarm, gedempt = EXCLUDED.gedempt, reden = EXCLUDED.reden")
+            ->execute([$melderId, $status, $alarm ? 'true' : 'false', $gedempt ? 'true' : 'false', $reden]);
     }
 
     // Antwoord terugsturen naar de ESP32 (inclusief volume, gekozen liedje en drempels)
@@ -450,7 +445,8 @@ try {
     $old = bedieningVan($pdo, $melderId, $old);
     echo json_encode([
         'ok' => true,
-        'melder' => pgBool($old['melder_aan']),
+        // De melder staat altijd aan; de ESP-code verwacht dit veld nog
+        'melder' => true,
         'muziek' => pgBool($old['muziek']),
         'gekozen_liedje' => (int)($old['gekozen_liedje'] ?? 0),
         'volume' => (int)($old['volume'] ?? 25),

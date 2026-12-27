@@ -54,12 +54,24 @@ uksort($perMelder, fn($a, $b) => strnatcmp((string)$a, (string)$b));   // 1, 2, 
 $tijden = array_values($blokken);
 
 $kleuren = ['#e63946', '#27466f', '#2a9d8f', '#f4a261', '#8e44ad', '#6c757d'];
+// Namen die deze admin zelf aan zijn melders gaf; van andere melders zie je alleen het ID
+$pdo->exec("CREATE TABLE IF NOT EXISTS melder_namen (
+    gebruiker_id int  NOT NULL REFERENCES gebruikers(id) ON DELETE CASCADE,
+    melder_id    text NOT NULL,
+    naam         text NOT NULL,
+    PRIMARY KEY (gebruiker_id, melder_id)
+)");
+$st = $pdo->prepare("SELECT melder_id, naam FROM melder_namen WHERE gebruiker_id = ?");
+$st->execute([(int)$_SESSION['gebruiker_id']]);
+$eigenNamen = $st->fetchAll(PDO::FETCH_KEY_PAIR);
+$naamVan = fn($id) => isset($eigenNamen[$id]) ? $eigenNamen[$id] . ' (' . $id . ')' : 'Melder ' . $id;
+
 $devices = [];
 $nr = 0;
 foreach ($perMelder as $melder => $punten) {
     $devices[] = [
         'id'       => (string)$melder,
-        'naam'     => 'Melder ' . $melder,   // admin toont gewoon het ID, niet de namen van gebruikers
+        'naam'     => $naamVan($melder),
         'kleur'    => $kleuren[$nr++ % count($kleuren)],
         'temp'     => array_map(fn($b) => $punten[$b][0] ?? null, array_keys($blokken)),
         'co2'      => array_map(fn($b) => $punten[$b][1] ?? null, array_keys($blokken)),
@@ -109,19 +121,20 @@ function ico(string $n, string $extra = ''): string {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Admin | Brand-Melder</title>
+    <link rel="icon" href="favicon.svg" type="image/svg+xml">
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
 
     <!-- BOVENBALK: links naar de aparte pagina's -->
     <header class="sticky-header" id="topbar">
-        <a href="index.php" class="logo"><span class="logo-icon">🚨</span>Brand-Melder</a>
+        <a href="index.php" class="logo">Brand-Melder</a>
         <nav>
             <a href="index.php">Home</a>
             <a href="dashBoard.php">Dashboard</a>
             <a href="admin.php" class="active">Admin</a>
             <a href="qr.php">QR-codes</a>
-            <?php if (isset($_SESSION['gebruiker_id'])) { ?><a href="logout.php">Uitloggen</a><?php } else { ?><a href="login.php">Login</a><?php } ?>
+            <?php if (isset($_SESSION['gebruiker_id'])) { ?><a href="logout.php">Uitloggen</a><?php } else { ?><a href="login.php">Inloggen</a><?php } ?>
         </nav>
     </header>
 
@@ -130,7 +143,7 @@ function ico(string $n, string $extra = ''): string {
         <!-- BANNER met foto -->
         <section class="dash-banner">
             <div class="dash-banner-inner">
-                <span class="live-pill"><i></i> <?php echo count($devices); ?> devices • bijgewerkt om <?php echo date('H:i'); ?></span>
+                <span class="live-pill"><i></i> <?php echo count($devices) === 1 ? '1 melder' : count($devices) . ' melders'; ?> · bijgewerkt om <?php echo date('H:i'); ?></span>
                 <h1>Admin</h1>
                 <p>Instellingen en meetwaarden van alle Brand-Melders</p>
             </div>
@@ -138,12 +151,12 @@ function ico(string $n, string $extra = ''): string {
 
         <div class="dash-wrap">
 
+            <div class="admin-instellingen">
             <!-- ALARMWAARDE -->
                 <section class="card">
                     <h3 class="card-title">CO₂-alarmwaarde</h3>
 
                     <div class="control">
-                        <span class="tile blue"><?php echo ico('bell'); ?></span>
                         <div><small>Alarm gaat af vanaf</small><strong class="threshold-value" id="alarmWeergave"><?php echo $beginAlarm; ?> <em>ppm</em></strong></div>
                     </div>
 
@@ -157,11 +170,10 @@ function ico(string $n, string $extra = ''): string {
                     </form>
                 </section>
             <!-- VERZENDINTERVAL -->
-                <section class="card" style="margin-top: 20px">
+                <section class="card">
                     <h3 class="card-title">Verzendinterval ESP</h3>
 
                     <div class="control">
-                        <span class="tile blue"><?php echo ico('clock'); ?></span>
                         <div><small>De ESP stuurt zijn metingen door</small><strong class="threshold-value" id="intervalWeergave">elke 2 min</strong></div>
                     </div>
 
@@ -175,11 +187,10 @@ function ico(string $n, string $extra = ''): string {
                     </form>
                 </section>
                 <!-- MQ-2-ALARMWAARDE -->
-                <section class="card" style="margin-top: 20px">
+                <section class="card">
                     <h3 class="card-title">MQ-2-alarmwaarde (gas / rook)</h3>
 
                     <div class="control">
-                        <span class="tile blue"><?php echo ico('wind'); ?></span>
                         <div><small>Alarm gaat af boven</small><strong class="threshold-value" id="mq2Weergave">2 <em>V</em></strong></div>
                     </div>
 
@@ -193,7 +204,7 @@ function ico(string $n, string $extra = ''): string {
                     </form>
                 </section>
             <!-- QR-CODES: koppelcode voor een melder maken -->
-                <section class="card" style="margin-top: 20px">
+                <section class="card">
                     <h3 class="card-title">QR-code voor een melder</h3>
                     <form method="post" action="qr.php" class="threshold-form">
                         <input type="hidden" name="csrf" value="<?php echo csrfToken(); ?>">
@@ -205,13 +216,13 @@ function ico(string $n, string $extra = ''): string {
                     </form>
                     <p><a href="qr.php" class="ctrl-btn wide">Alle QR-codes bekijken en afdrukken</a></p>
                 </section>
+            </div>
             <!-- GRAFIEK -->
-            <div class="section-row" id="grafiek"><h3>Verloop per device</h3><span>Laatste 24 uur</span></div>
+            <div class="section-row" id="grafiek"><h3>Verloop per melder</h3><span>Laatste 24 uur</span></div>
             <section class="card">
                 <div class="chart-toolbar">
                     <div class="chart-head">
-                        <span class="tile blue" id="grafiekIcoon"><?php echo ico('chart'); ?></span>
-                        <div><small id="grafiekLabel">CO₂-gehalte</small><strong id="grafiekTitel">Alle devices</strong></div>
+                        <div><small id="grafiekLabel">CO₂-gehalte</small><strong id="grafiekTitel">Alle melders</strong></div>
                     </div>
                     <div class="segmented" role="tablist" aria-label="Meetwaarde">
                         <button type="button" class="active" data-meting="co2">CO₂</button>
@@ -221,7 +232,7 @@ function ico(string $n, string $extra = ''): string {
                     </div>
                 </div>
                 <div class="legend" id="legende"></div>
-                <svg id="adminGrafiek" class="chart" viewBox="0 0 840 300" role="img" aria-label="Grafiek met de meetwaarden van alle devices"></svg>
+                <svg id="adminGrafiek" class="chart" viewBox="0 0 840 300" role="img" aria-label="Grafiek met de meetwaarden van alle melders"></svg>
             </section>
 
             <!-- TABEL -->
@@ -229,15 +240,14 @@ function ico(string $n, string $extra = ''): string {
             <section class="card">
                 <div class="table-toolbar">
                     <div class="chart-head">
-                        <span class="tile"><?php echo ico('table'); ?></span>
                         <div><small>Overzicht</small><strong class="small-strong">Alle metingen</strong></div>
                     </div>
                     <label class="select-wrap">
-                        <span>Device</span>
+                        <span>Melder</span>
                         <select id="deviceFilter">
-                            <option value="alle">Alle devices</option>
+                            <option value="alle">Alle melders</option>
                             <?php foreach ($tabelDevices as $id => $kleur) { ?>
-                            <option value="<?php echo htmlspecialchars($id); ?>">Melder <?php echo htmlspecialchars($id); ?></option>
+                            <option value="<?php echo htmlspecialchars($id); ?>"><?php echo htmlspecialchars($naamVan($id)); ?></option>
                             <?php } ?>
                         </select>
                     </label>
@@ -245,7 +255,7 @@ function ico(string $n, string $extra = ''): string {
                 <div class="table-scroll">
                     <table class="data-table">
                         <thead>
-                            <tr><th>Tijdstip</th><th>Device</th><th>CO₂</th><th>Gas (MQ-2)</th><th>Vochtigheid</th><th>Status</th></tr>
+                            <tr><th>Tijdstip</th><th>Melder</th><th>CO₂</th><th>Gas (MQ-2)</th><th>Vochtigheid</th><th>Status</th></tr>
                         </thead>
                         <tbody id="tabelBody"></tbody>
                     </table>
@@ -255,21 +265,13 @@ function ico(string $n, string $extra = ''): string {
     </main>
 
     <footer class="footer">
-        <div>
-            <strong>🚨 Brand-Melder</strong>
-            <p>Een slim IoT-project rond brandveiligheid.</p>
-        </div>
-        <div class="footer-links">
-            <a href="index.php">Home</a>
-            <a href="dashBoard.php">Dashboard</a>
-            <?php if (!empty($_SESSION['is_admin'])) { ?><a href="admin.php">Admin</a><?php } ?>
-        </div>
-        <p class="copyright">© <?php echo date("Y"); ?> Brand-Melder</p>
+        <p>Brand-Melder, schoolproject IoT Technologie, <?php echo date("Y"); ?></p>
     </footer>
 
     <script>
 // ---------- Gegevens (voorlopig voorbeeldwaarden uit PHP) ----------
 const devices = <?php echo json_encode($devices, JSON_UNESCAPED_UNICODE); ?>;
+const namen   = <?php echo json_encode((object)array_combine(array_keys($tabelDevices), array_map($naamVan, array_keys($tabelDevices))), JSON_UNESCAPED_UNICODE); ?>;   // melder-ID => naam
 const tijden  = <?php echo json_encode($tijden); ?>;
 
 // Alarmwaarde wordt opgehaald uit de database via de API
@@ -519,7 +521,7 @@ function tekenGrafiek() {
             const cx = ((p[i - 1][0] + p[i][0]) / 2).toFixed(1);
             pad += ` C${cx},${p[i - 1][1].toFixed(1)} ${cx},${p[i][1].toFixed(1)} ${p[i][0].toFixed(1)},${p[i][1].toFixed(1)}`;
         }
-        svg.append(el('path', {d: pad, fill: 'none', stroke: d.kleur, 'stroke-width': 3, 'stroke-linecap': 'round', class: 'line', pathLength: 1}));
+        svg.append(el('path', {d: pad, fill: 'none', stroke: d.kleur, 'stroke-width': 3, 'stroke-linecap': 'round'}));
         p.forEach(([px, py, v, i]) => {
             const boven = soort.grens !== null && v >= soort.grens;
             const c = el('circle', {cx: px, cy: py, r: boven ? 5 : 3.5, fill: boven ? 'var(--red)' : '#fff', stroke: boven ? '#fff' : d.kleur, 'stroke-width': 2, class: 'punt'});
@@ -529,7 +531,7 @@ function tekenGrafiek() {
     });
 
     document.getElementById('grafiekLabel').textContent = soort.label;
-    document.getElementById('grafiekTitel').textContent = zichtbaar.length === devices.length ? 'Alle devices' : `${zichtbaar.length} van ${devices.length} devices`;
+    document.getElementById('grafiekTitel').textContent = zichtbaar.length === devices.length ? 'Alle melders' : `${zichtbaar.length} van ${devices.length} melders`;
 }
 
 // Legende: klik om een device te verbergen/tonen
@@ -568,7 +570,7 @@ function vulTabel() {
         if (boven) aantalAlarm++;
         html += `<tr${boven ? ' class="is-alarm"' : ''}>
             <td>${esc(tijd)}</td>
-            <td><span class="dev-dot" style="background:${tabelDevices[melder] || '#6c757d'}"></span>Melder ${esc(melder)}</td>
+            <td><span class="dev-dot" style="background:${tabelDevices[melder] || '#6c757d'}"></span>${esc(namen[melder])}</td>
             <td><strong>${Number(co2)}</strong> ppm</td>
             <td>${gas === null ? '–' : `<strong>${Number(gas).toFixed(2)}</strong> V`}</td>
             <td>${vocht === null ? '–' : `<strong>${Number(vocht).toFixed(1)}</strong> %`}</td>

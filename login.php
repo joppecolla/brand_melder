@@ -30,33 +30,32 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Login | Brand-Melder</title>
+    <title>Inloggen | Brand-Melder</title>
+    <link rel="icon" href="favicon.svg" type="image/svg+xml">
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
 
     <header class="sticky-header" id="topbar">
-        <a href="index.php" class="logo"><span class="logo-icon">🚨</span>Brand-Melder</a>
+        <a href="index.php" class="logo">Brand-Melder</a>
         <nav>
             <a href="index.php">Home</a>
             <a href="dashBoard.php">Dashboard</a>
             <?php if (!empty($_SESSION['is_admin'])) { ?><a href="admin.php">Admin</a><a href="qr.php">QR-codes</a><?php } ?>
-            <a href="login.php" class="active">Login</a>
+            <a href="login.php" class="active">Inloggen</a>
         </nav>
     </header>
 
-    <main class="dash-page">
+    <main class="dash-page smal">
         <section class="dash-banner">
             <div class="dash-banner-inner">
-                <h1>Login</h1>
+                <h1>Inloggen</h1>
                 <p>Log in om je Brand-Melders te bekijken</p>
             </div>
         </section>
 
         <div class="dash-wrap">
             <section class="card auth-card">
-                <h3 class="card-title">Inloggen</h3>
-
                 <?php if (isset($_GET['uit'])) { ?><p class="auth-msg">Je bent uitgelogd.</p><?php } ?>
                 <?php if ($fout) { ?><p class="auth-msg fout"><?php echo htmlspecialchars($fout); ?></p><?php } ?>
 
@@ -78,16 +77,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     </main>
 
     <footer class="footer">
-        <div>
-            <strong>🚨 Brand-Melder</strong>
-            <p>Een slim IoT-project rond brandveiligheid.</p>
-        </div>
-        <div class="footer-links">
-            <a href="index.php">Home</a>
-            <a href="dashBoard.php">Dashboard</a>
-            <a href="admin.php">Admin</a>
-        </div>
-        <p class="copyright">© <?php echo date("Y"); ?> Brand-Melder</p>
+        <p>Brand-Melder, schoolproject IoT Technologie, <?php echo date("Y"); ?></p>
     </footer>
 
 </body>
