@@ -44,6 +44,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Registreren | Brand-Melder</title>
+    <link rel="icon" href="favicon.svg" type="image/svg+xml">
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -54,7 +55,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             <a href="index.php">Home</a>
             <a href="dashBoard.php">Dashboard</a>
             <?php if (!empty($_SESSION['is_admin'])) { ?><a href="admin.php">Admin</a><a href="qr.php">QR-codes</a><?php } ?>
-            <a href="login.php" class="active">Login</a>
+            <a href="login.php" class="active">Inloggen</a>
         </nav>
     </header>
 
@@ -68,8 +69,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         <div class="dash-wrap">
             <section class="card auth-card">
-                <h3 class="card-title">Nieuw account</h3>
-
                 <?php if ($fout) { ?><p class="auth-msg fout"><?php echo htmlspecialchars($fout); ?></p><?php } ?>
 
                 <form method="post" class="auth-form">
@@ -94,16 +93,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     </main>
 
     <footer class="footer">
-        <div>
-            <strong>Brand-Melder</strong>
-            <p>Schoolproject IoT Technologie</p>
-        </div>
-        <div class="footer-links">
-            <a href="index.php">Home</a>
-            <a href="dashBoard.php">Dashboard</a>
-            <?php if (!empty($_SESSION['is_admin'])) { ?><a href="admin.php">Admin</a><?php } ?>
-        </div>
-        <p class="copyright">© <?php echo date("Y"); ?> Brand-Melder</p>
+        <p>Brand-Melder, schoolproject IoT Technologie, <?php echo date("Y"); ?></p>
     </footer>
 
 </body>

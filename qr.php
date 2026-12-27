@@ -35,6 +35,7 @@ $basis = rtrim(getenv('APP_URL') ?: ($lokaal ? 'http' : 'https') . '://' . $host
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>QR-codes | Brand-Melder</title>
+    <link rel="icon" href="favicon.svg" type="image/svg+xml">
     <link rel="stylesheet" href="style.css">
     <style>
         .qr-grid { display: flex; flex-wrap: wrap; gap: 20px; margin-top: 20px; }
@@ -109,6 +110,10 @@ $basis = rtrim(getenv('APP_URL') ?: ($lokaal ? 'http' : 'https') . '://' . $host
             </div>
         </div>
     </main>
+
+    <footer class="footer">
+        <p>Brand-Melder, schoolproject IoT Technologie, <?php echo date("Y"); ?></p>
+    </footer>
 
     <!-- QR-code wordt in de browser getekend; de code gaat niet naar een externe dienst -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>

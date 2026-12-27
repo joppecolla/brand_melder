@@ -59,6 +59,7 @@ if ($melder === null) {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="referrer" content="no-referrer">
     <title>Melder koppelen | Brand-Melder</title>
+    <link rel="icon" href="favicon.svg" type="image/svg+xml">
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -69,7 +70,7 @@ if ($melder === null) {
             <a href="index.php">Home</a>
             <a href="dashBoard.php">Dashboard</a>
             <?php if (!empty($_SESSION['is_admin'])) { ?><a href="admin.php">Admin</a><a href="qr.php">QR-codes</a><?php } ?>
-            <?php if ($ingelogd) { ?><a href="logout.php">Uitloggen</a><?php } else { ?><a href="login.php">Login</a><?php } ?>
+            <?php if ($ingelogd) { ?><a href="logout.php">Uitloggen</a><?php } else { ?><a href="login.php">Inloggen</a><?php } ?>
         </nav>
     </header>
 
@@ -114,11 +115,7 @@ if ($melder === null) {
     </main>
 
     <footer class="footer">
-        <div>
-            <strong>Brand-Melder</strong>
-            <p>Schoolproject IoT Technologie</p>
-        </div>
-        <p class="copyright">© <?php echo date("Y"); ?> Brand-Melder</p>
+        <p>Brand-Melder, schoolproject IoT Technologie, <?php echo date("Y"); ?></p>
     </footer>
 
 </body>

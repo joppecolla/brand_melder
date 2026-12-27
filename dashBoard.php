@@ -281,13 +281,13 @@ $contactVers = count($onlineMelders) > 0;
 $lokaal      = false;                       
 $alarmActief = count($alarmMelders) > 0;
 if ($contactVers) { $verbinding = 'Online';  $onlineKleur = 'online';  $verbindingDetail = implode(', ', $onlineMelders); }
-else              { $verbinding = 'Offline'; $onlineKleur = 'offline'; $verbindingDetail = $mijnMelderLijst ? 'Geen enkel device is online' : 'Nog geen devices gekoppeld'; }
+else              { $verbinding = 'Offline'; $onlineKleur = 'offline'; $verbindingDetail = $mijnMelderLijst ? 'Geen enkele melder is online' : 'Nog geen melders gekoppeld'; }
 
 $alarmDetail = 'Alarm bij: ' . implode(', ', $alarmMelders);
 if ($demoAlarm) { $alarmDetail = 'Demo-alarm (Rook gedetecteerd)'; }
 
 if ($demoAlarm)           { $niveau = 'alarm'; $systeemStatus = 'Alarm';             $titel = 'Alarm!';               $sub = $alarmDetail . '.'; }
-elseif (!$contactVers)    { $niveau = 'uit';   $systeemStatus = 'Offline';           $titel = 'Offline';              $sub = 'Geen enkel device is online. De status is onbekend.'; }
+elseif (!$contactVers)    { $niveau = 'uit';   $systeemStatus = 'Offline';           $titel = 'Offline';              $sub = 'Geen enkele melder is online. De status is onbekend.'; }
 elseif ($alarmActief)     { $niveau = 'alarm'; $systeemStatus = 'Alarm';             $titel = 'Alarm!';               $sub = $alarmDetail . '.'; }
 else                      { $niveau = 'ok';    $systeemStatus = 'Actief & Veilig';   $titel = 'Geen alarm';           $sub = 'Online: ' . implode(', ', $onlineMelders) . '.'; }
 
@@ -420,6 +420,7 @@ function lijngrafiek(array $lijnen, string $eenheid, string $id, array $labels):
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Dashboard | Brand-Melder</title>
+    <link rel="icon" href="favicon.svg" type="image/svg+xml">
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -431,7 +432,7 @@ function lijngrafiek(array $lijnen, string $eenheid, string $id, array $labels):
             <a href="index.php">Home</a>
             <a href="dashBoard.php" class="active">Dashboard</a>
             <?php if (!empty($_SESSION['is_admin'])) { ?><a href="admin.php">Admin</a><a href="qr.php">QR-codes</a><?php } ?>
-            <?php if (isset($_SESSION['gebruiker_id'])) { ?><a href="logout.php">Uitloggen</a><?php } else { ?><a href="login.php">Login</a><?php } ?>
+            <?php if (isset($_SESSION['gebruiker_id'])) { ?><a href="logout.php">Uitloggen</a><?php } else { ?><a href="login.php">Inloggen</a><?php } ?>
         </nav>
     </header>
 
@@ -716,11 +717,7 @@ function lijngrafiek(array $lijnen, string $eenheid, string $id, array $labels):
     </script>
 
     <footer class="footer">
-        <div>
-            <strong>Brand-Melder</strong>
-            <p>Schoolproject IoT Technologie</p>
-        </div>
-        <p class="copyright">© <?php echo date("Y"); ?> Brand-Melder</p>
+        <p>Brand-Melder, schoolproject IoT Technologie, <?php echo date("Y"); ?></p>
     </footer>
 </body>
 </html>

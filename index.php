@@ -28,6 +28,7 @@ $onderdelen = [
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Brand-Melder</title>
+    <link rel="icon" href="favicon.svg" type="image/svg+xml">
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -38,7 +39,7 @@ $onderdelen = [
             <a href="index.php" class="active">Home</a>
             <a href="dashBoard.php">Dashboard</a>
             <?php if (!empty($_SESSION['is_admin'])) { ?><a href="admin.php">Admin</a><a href="qr.php">QR-codes</a><?php } ?>
-            <?php if (isset($_SESSION['gebruiker_id'])) { ?><a href="logout.php">Uitloggen</a><?php } else { ?><a href="login.php">Login</a><?php } ?>
+            <?php if (isset($_SESSION['gebruiker_id'])) { ?><a href="logout.php">Uitloggen</a><?php } else { ?><a href="login.php">Inloggen</a><?php } ?>
         </nav>
     </header>
 
@@ -94,7 +95,10 @@ $onderdelen = [
             </section>
 
             <figure class="home-dashboard">
-                <img src="dashboard.png" width="1600" height="590" loading="lazy" alt="Dashboard met grafieken van temperatuur en CO₂ voor twee melders">
+                <picture>
+                    <source media="(max-width: 700px)" srcset="dashboard-gsm.png" width="740" height="491">
+                    <img src="dashboard.png" width="1600" height="590" loading="lazy" alt="Dashboard met grafieken van temperatuur en CO₂ voor twee melders">
+                </picture>
                 <figcaption>Het dashboard, hier met voorbeeldgegevens.</figcaption>
             </figure>
 

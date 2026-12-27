@@ -104,7 +104,6 @@ img {
    ========================== */
 
 .footer { display: flex; flex-wrap: wrap; gap: 6px 24px; align-items: baseline; padding: 20px 24px; border-top: 2px solid var(--navy); font-size: .9rem; }
-.footer-links { display: flex; gap: 16px; }
 .copyright { margin-left: auto; }
 
 
@@ -271,7 +270,7 @@ img {
 /* =========================================================
    LOGIN / REGISTREREN
    ========================================================= */
-.auth-card { max-width: 460px; margin: 0 auto; }
+.auth-card { max-width: 460px; }
 .auth-form { display: grid; gap: 16px; }
 .auth-form label { display: grid; gap: 6px; }
 .auth-form label span { color: var(--navy); font-weight: 600; font-size: .92rem; }
