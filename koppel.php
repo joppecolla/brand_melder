@@ -74,7 +74,7 @@ if ($melder === null) {
         </nav>
     </header>
 
-    <main class="dash-page">
+    <main class="dash-page smal">
         <section class="dash-banner">
             <div class="dash-banner-inner">
                 <h1>Melder koppelen</h1>
