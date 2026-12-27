@@ -64,7 +64,7 @@ if ($melder === null) {
 <body>
 
     <header class="sticky-header" id="topbar">
-        <a href="index.php" class="logo"><span class="logo-icon">🚨</span>Brand-Melder</a>
+        <a href="index.php" class="logo">Brand-Melder</a>
         <nav>
             <a href="index.php">Home</a>
             <a href="dashBoard.php">Dashboard</a>
@@ -115,8 +115,8 @@ if ($melder === null) {
 
     <footer class="footer">
         <div>
-            <strong>🚨 Brand-Melder</strong>
-            <p>Een slim IoT-project rond brandveiligheid.</p>
+            <strong>Brand-Melder</strong>
+            <p>Schoolproject IoT Technologie</p>
         </div>
         <p class="copyright">© <?php echo date("Y"); ?> Brand-Melder</p>
     </footer>

@@ -115,7 +115,7 @@ function ico(string $n, string $extra = ''): string {
 
     <!-- BOVENBALK: links naar de aparte pagina's -->
     <header class="sticky-header" id="topbar">
-        <a href="index.php" class="logo"><span class="logo-icon">🚨</span>Brand-Melder</a>
+        <a href="index.php" class="logo">Brand-Melder</a>
         <nav>
             <a href="index.php">Home</a>
             <a href="dashBoard.php">Dashboard</a>
@@ -138,6 +138,7 @@ function ico(string $n, string $extra = ''): string {
 
         <div class="dash-wrap">
 
+            <div class="admin-instellingen">
             <!-- ALARMWAARDE -->
                 <section class="card">
                     <h3 class="card-title">CO₂-alarmwaarde</h3>
@@ -157,7 +158,7 @@ function ico(string $n, string $extra = ''): string {
                     </form>
                 </section>
             <!-- VERZENDINTERVAL -->
-                <section class="card" style="margin-top: 20px">
+                <section class="card">
                     <h3 class="card-title">Verzendinterval ESP</h3>
 
                     <div class="control">
@@ -175,7 +176,7 @@ function ico(string $n, string $extra = ''): string {
                     </form>
                 </section>
                 <!-- MQ-2-ALARMWAARDE -->
-                <section class="card" style="margin-top: 20px">
+                <section class="card">
                     <h3 class="card-title">MQ-2-alarmwaarde (gas / rook)</h3>
 
                     <div class="control">
@@ -193,7 +194,7 @@ function ico(string $n, string $extra = ''): string {
                     </form>
                 </section>
             <!-- QR-CODES: koppelcode voor een melder maken -->
-                <section class="card" style="margin-top: 20px">
+                <section class="card">
                     <h3 class="card-title">QR-code voor een melder</h3>
                     <form method="post" action="qr.php" class="threshold-form">
                         <input type="hidden" name="csrf" value="<?php echo csrfToken(); ?>">
@@ -205,6 +206,7 @@ function ico(string $n, string $extra = ''): string {
                     </form>
                     <p><a href="qr.php" class="ctrl-btn wide">Alle QR-codes bekijken en afdrukken</a></p>
                 </section>
+            </div>
             <!-- GRAFIEK -->
             <div class="section-row" id="grafiek"><h3>Verloop per device</h3><span>Laatste 24 uur</span></div>
             <section class="card">
@@ -256,8 +258,8 @@ function ico(string $n, string $extra = ''): string {
 
     <footer class="footer">
         <div>
-            <strong>🚨 Brand-Melder</strong>
-            <p>Een slim IoT-project rond brandveiligheid.</p>
+            <strong>Brand-Melder</strong>
+            <p>Schoolproject IoT Technologie</p>
         </div>
         <div class="footer-links">
             <a href="index.php">Home</a>

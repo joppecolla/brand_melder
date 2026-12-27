@@ -49,7 +49,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 <body>
 
     <header class="sticky-header" id="topbar">
-        <a href="index.php" class="logo"><span class="logo-icon">🚨</span>Brand-Melder</a>
+        <a href="index.php" class="logo">Brand-Melder</a>
         <nav>
             <a href="index.php">Home</a>
             <a href="dashBoard.php">Dashboard</a>
@@ -95,8 +95,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     <footer class="footer">
         <div>
-            <strong>🚨 Brand-Melder</strong>
-            <p>Een slim IoT-project rond brandveiligheid.</p>
+            <strong>Brand-Melder</strong>
+            <p>Schoolproject IoT Technologie</p>
         </div>
         <div class="footer-links">
             <a href="index.php">Home</a>

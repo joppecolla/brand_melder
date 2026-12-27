@@ -457,7 +457,7 @@ function lijngrafiek(array $lijnen, string $eenheid, string $id, array $labels):
 
     <!-- BOVENBALK -->
     <header class="sticky-header" id="topbar">
-        <a href="index.php" class="logo"><span class="logo-icon">🚨</span>Brand-Melder</a>
+        <a href="index.php" class="logo">Brand-Melder</a>
         <nav>
             <a href="index.php">Home</a>
             <a href="dashBoard.php" class="active">Dashboard</a>
@@ -788,8 +788,8 @@ function lijngrafiek(array $lijnen, string $eenheid, string $id, array $labels):
 
     <footer class="footer">
         <div>
-            <strong>🚨 Brand-Melder</strong>
-            <p>Een slim IoT-project rond brandveiligheid.</p>
+            <strong>Brand-Melder</strong>
+            <p>Schoolproject IoT Technologie</p>
         </div>
         <p class="copyright">© <?php echo date("Y"); ?> Brand-Melder</p>
     </footer>
