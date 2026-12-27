@@ -19,7 +19,7 @@ $onderdelen = [
     ['MP3-speler', 'speelt de 14 liedjes op de SD-kaart', 40, 33],
     ['Luidspreker', 'laat het alarm horen', 85, 31],
     ['ESP32-S3', 'verwerkt alles en stuurt het door via wifi', 63, 53],
-    ['Knop', 'zet het alarm vijf minuten stil', 43, 71],
+    ['Knoppen', 'alarm stoppen, muziek en wifi', 43, 71],
 ];
 ?>
 <!DOCTYPE html>
@@ -80,12 +80,22 @@ $onderdelen = [
                     <tr><td>Temperatuur</td><td>boven 35 °C</td></tr>
                     <tr><td>CO₂</td><td>boven 1000 ppm</td></tr>
                 </table>
-                <p>Dit zijn de standaardwaarden. De grens voor rook en CO₂ kan de beheerder aanpassen.</p>
+                <p>Dit zijn de standaardwaarden. Alleen de admin kan de grens voor rook en CO₂ aanpassen.</p>
+            </section>
+
+            <section class="home-tekst">
+                <h2>De knoppen op de melder</h2>
+                <table>
+                    <tr><td>Knop 1</td><td>stopt het alarm, vijf minuten lang</td></tr>
+                    <tr><td>Knop 2</td><td>speelt een willekeurig liedje</td></tr>
+                    <tr><td>Samen</td><td>zet de wifi aan of uit</td></tr>
+                </table>
+                <p>Zonder wifi blijft de melder meten en alarm geven, maar krijg je geen mail.</p>
             </section>
 
             <figure class="home-dashboard">
-                <img src="dashboard.png" width="1600" height="594" loading="lazy" alt="Dashboard met grafieken van temperatuur en CO₂">
-                <figcaption>Het dashboard toont de metingen van de laatste 24 uur. Dit zijn voorbeeldgegevens.</figcaption>
+                <img src="dashboard.png" width="1600" height="590" loading="lazy" alt="Dashboard met grafieken van temperatuur en CO₂ voor twee melders">
+                <figcaption>Het dashboard, hier met voorbeeldgegevens.</figcaption>
             </figure>
 
             <section class="home-tekst">

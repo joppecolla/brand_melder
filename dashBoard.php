@@ -76,7 +76,7 @@ function bedien(PDO $pdo, ?string $melder, string $set, string $voorwaarde = '',
     return $st->rowCount();
 }
 
-$stmt = $pdo->prepare("SELECT temperatuur, co2, batterij, luchtvochtigheid, mq2_spanning, (created_at::timestamptz AT TIME ZONE 'Europe/Brussels') AS lokaal FROM sensor_data WHERE $mijnMelders AND co2 >= 300 AND temperatuur <> 0 ORDER BY created_at DESC LIMIT 1");
+$stmt = $pdo->prepare("SELECT melder_id, temperatuur, co2, batterij, luchtvochtigheid, mq2_spanning, (created_at::timestamptz AT TIME ZONE 'Europe/Brussels') AS lokaal FROM sensor_data WHERE $mijnMelders AND co2 >= 300 AND temperatuur <> 0 ORDER BY created_at DESC LIMIT 1");
 $stmt->execute($gebruiker);
 $laatsteData = $stmt->fetch(PDO::FETCH_ASSOC);
 
@@ -161,10 +161,6 @@ foreach ($mijnMelderLijst as $melder => $naam) {
         }
     }
 }
-// Met maar één melder houden de grafieken hun eigen kleur (rood / blauw)
-if (count($tempLijnen) === 1) { $tempLijnen[0]['kleur'] = '#e63946'; $co2Lijnen[0]['kleur'] = '#27466f'; }
-if (count($vochtLijnen) === 1) { $vochtLijnen[0]['kleur'] = '#2a9d8f'; }
-if (count($gasLijnen) === 1)   { $gasLijnen[0]['kleur'] = '#8e44ad'; }
 // Test de alarm-weergave met dashBoard.php?demo=rook
 $demoAlarm = (($_GET['demo'] ?? '') === 'rook');
 
@@ -229,7 +225,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             header('Location: dashBoard.php#melders');
             exit;
     }
-    header('Location: dashBoard.php');
+    header('Location: dashBoard.php#bediening');
     exit;
 }
 
@@ -283,17 +279,20 @@ $onlineMelders = [];
 $alarmMelders  = [];   
 $bedienOnline  = false;
 $bedienLokaal  = false;
+$toestand      = [];   // per melder: tekst voor de tabel
 foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $m) {
     if ((string)$m['melder_id'] === $bedienMelder) {
         $bedienLokaal = ($m['modus'] === 'lokaal');
         $bedienOnline = !$bedienLokaal && (float)$m['seconden'] <= 90;
         $apparaatAan  = pgBool($m['aan']);
     }
+    $toestand[$m['melder_id']] = $m['modus'] === 'lokaal' ? 'Lokaal' : ((float)$m['seconden'] > 90 ? 'Offline'
+        : (pgBool($m['alarm']) ? 'Alarm' : (pgBool($m['aan']) ? 'Online' : 'Uitgezet')));
     if ($m['modus'] === 'lokaal' || (float)$m['seconden'] > 90) { continue; }
     $naam = $mijnMelderLijst[$m['melder_id']] ?? 'Melder ' . $m['melder_id'];
     $onlineMelders[] = $naam;
     if (pgBool($m['alarm'])) {
-        $waarom = ['co2' => 'CO₂ te hoog', 'temperatuur' => 'temperatuur te hoog', 'handmatig' => 'handmatig alarm'][$m['reden']] ?? 'alarm';
+        $waarom = ['co2' => 'CO₂ te hoog', 'temperatuur' => 'temperatuur te hoog', 'mq2' => 'rook of gas', 'handmatig' => 'handmatig alarm'][$m['reden']] ?? 'alarm';
         $alarmMelders[] = $naam . ' (' . $waarom . (pgBool($m['gedempt']) ? ', gedempt' : '') . ')';
     }
 }
@@ -311,7 +310,7 @@ if ($demoAlarm)           { $niveau = 'alarm'; $systeemStatus = 'Alarm';        
 elseif (!$contactVers)    { $niveau = 'uit';   $systeemStatus = 'Offline';           $titel = 'Offline';              $sub = 'Geen enkel device is online. De status is onbekend.'; }
 elseif ($alarmActief)     { $niveau = 'alarm'; $systeemStatus = 'Alarm';             $titel = 'Alarm!';               $sub = $alarmDetail . '.'; }
 elseif (!$apparaatAan)    { $niveau = 'uit';   $systeemStatus = 'Uitgeschakeld';     $titel = 'Melder uitgeschakeld'; $sub = 'De rookmelder detecteert momenteel niets.'; }
-else                      { $niveau = 'ok';    $systeemStatus = 'Actief & Veilig';   $titel = 'Online';               $sub = 'Online: ' . implode(', ', $onlineMelders) . '. Geen alarm.'; }
+else                      { $niveau = 'ok';    $systeemStatus = 'Actief & Veilig';   $titel = 'Geen alarm';           $sub = 'Online: ' . implode(', ', $onlineMelders) . '.'; }
 if ($wijzigingBezig && $niveau !== 'alarm') { $sub .= ' Wijziging wordt doorgegeven aan de melder…'; }
 
 if ($bedienLokaal)         { $melderTekst = 'Lokale modus, niet bereikbaar'; }
@@ -326,27 +325,23 @@ foreach ($rijen as $r) {
     $dag = date('Y-m-d', $t) === date('Y-m-d') ? 'Vandaag'
          : (date('Y-m-d', $t) === date('Y-m-d', strtotime('-1 day')) ? 'Gisteren' : date('d-m', $t));
     $naam = $mijnMelderLijst[$r['melder_id']] ?? 'Melder ' . $r['melder_id'];
-    $meldingen[] = [$naam . ': ' . $r['tekst'], date('H:i', $t) . ' - ' . $dag, $r['niveau']];}
-if ($demoAlarm) { array_unshift($meldingen, ['Demo-alarm', date('H:i') . ' - Vandaag', 'alarm']); }
+    $meldingen[] = [$dag . ' ' . date('H:i', $t), $naam, $r['tekst'], $r['niveau']];
+}
+if ($demoAlarm) { array_unshift($meldingen, ['Vandaag ' . date('H:i'), 'Demo', 'Rook gedetecteerd', 'alarm']); }
 
 function ico(string $n, string $extra = ''): string {
     $p = [
-        'flame' => '<path d="M12 2c0 4-2.5 6-3.5 8.5C7.2 13.2 7 14.8 7 16.5a5 5 0 0 0 10 0c0-1.7-.2-3.3-1.5-6C14.5 8 12 6 12 2z"/><path d="M12 22a3.5 3.5 0 0 1-3.5-3.5c0-1.5 1-2.8 2-3.8.5-.5 1.5-1.7 1.5-3.2 0 1.5 1 2.7 1.5 3.2 1 1 2 2.3 2 3.8A3.5 3.5 0 0 1 12 22z"/>',
-        'shield' => '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/>',
-        'battery' => '<rect x="2" y="7" width="16" height="10" rx="2"/><path d="M22 11v2"/><path d="M6 11v2M10 11v2"/>',
-        'wifi' => '<path d="M12 20h.01M2 8.82a15 15 0 0 1 20 0M5 12.86a10 10 0 0 1 14 0M8.5 16.43a5 5 0 0 1 7 0"/>',
         'therm' => '<path d="M14 4v10.54a4 4 0 1 1-4 0V4a2 2 0 0 1 4 0Z"/>',
+        'flame' => '<path d="M12 2c0 4-2.5 6-3.5 8.5C7.2 13.2 7 14.8 7 16.5a5 5 0 0 0 10 0c0-1.7-.2-3.3-1.5-6C14.5 8 12 6 12 2z"/><path d="M12 22a3.5 3.5 0 0 1-3.5-3.5c0-1.5 1-2.8 2-3.8.5-.5 1.5-1.7 1.5-3.2 0 1.5 1 2.7 1.5 3.2 1 1 2 2.3 2 3.8A3.5 3.5 0 0 1 12 22z"/>',
         'wind' => '<path d="M17.7 7.7a2.5 2.5 0 1 1 1.8 4.3H2M9.6 4.6A2 2 0 1 1 11 8H2M12.6 19.4A2 2 0 1 0 14 16H2"/>',
         'drop' => '<path d="M12 22a7 7 0 0 0 7-7c0-2-1-3.9-3-5.5S12.5 5 12 2.5C11.5 5 10 7.9 8 9.5S5 13 5 15a7 7 0 0 0 7 7z"/>',
-        'power' => '<path d="M12 2v10M18.4 6.6a9 9 0 1 1-12.77.04"/>',
-        'play' => '<polygon points="6 3 20 12 6 21 6 3"/>',
-        'stop' => '<rect x="5" y="5" width="14" height="14" rx="2"/>',
-        'music' => '<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>',
-        'bell' => '<path d="M10.27 21a2 2 0 0 0 3.46 0M3.26 15.33A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.67C19.41 13.96 18 12.5 18 8a6 6 0 0 0-12 0c0 4.5-1.41 5.96-2.74 7.33"/>',
-        'alert' => '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3M12 9v4M12 17h.01"/>',
-        'chev' => '<path d="m9 18 6-6-6-6"/>',
     ];
     return '<svg class="ico ' . $extra . '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' . $p[$n] . '</svg>';
+}
+
+// Getal met een komma, of een streepje als er geen meting is
+function waarde($w, int $cijfers, string $eenheid): string {
+    return $w === null ? '–' : number_format((float)$w, $cijfers, ',', '') . ' ' . $eenheid;
 }
 
 function mooieSchaal(float $minV, float $maxV, int $doel = 3): array {
@@ -366,7 +361,7 @@ function mooieSchaal(float $minV, float $maxV, int $doel = 3): array {
 function lijngrafiek(array $lijnen, string $eenheid, string $id, array $labels): string {
     $n = count($labels);
     if (!$lijnen || $n === 0) {
-        return '<div style="height: 190px; display: flex; align-items: center; justify-content: center; color: #888; font-size: 0.9rem;">Nog geen metingen beschikbaar</div>';
+        return '<div class="chart-leeg">Nog geen metingen</div>';
     }
 
     $B = 420; $H = 190; $L = 40; $R = 12; $T = 14; $Bo = 26;
@@ -390,11 +385,11 @@ function lijngrafiek(array $lijnen, string $eenheid, string $id, array $labels):
     $o = '<svg viewBox="0 0 ' . $B . ' ' . $H . '" class="chart" role="img" aria-label="Grafiek">';
 
     $aantal = max(1, (int)round(($max - $min) / $stap));
-    $dec = $stap < 0.1 ? 2 : ($stap < 1 ? 1 : 0);
+    $dec = $stap < 0.01 ? 3 : ($stap < 0.1 ? 2 : ($stap < 1 ? 1 : 0));
     for ($k = 0; $k <= $aantal; $k++) {
         $val = $max - $k * $stap;
         $gy = $T + ($H - $T - $Bo) * $k / $aantal;
-        $o .= '<line x1="' . $L . '" x2="' . ($B - $R) . '" y1="' . $gy . '" y2="' . $gy . '" class="grid"/><text x="' . ($L - 8) . '" y="' . ($gy + 4) . '" text-anchor="end" class="axis">' . number_format($val, $dec, '.', '') . '</text>';
+        $o .= '<line x1="' . $L . '" x2="' . ($B - $R) . '" y1="' . $gy . '" y2="' . $gy . '" class="grid"/><text x="' . ($L - 8) . '" y="' . ($gy + 4) . '" text-anchor="end" class="axis">' . number_format($val, $dec, ',', '') . '</text>';
     }
 
     $aantalLabels = min($n, 5);
@@ -432,7 +427,7 @@ function lijngrafiek(array $lijnen, string $eenheid, string $id, array $labels):
         }
 
         [$lx, $ly] = [round(end($xy)[0], 1), round(end($xy)[1], 1)];
-        $o .= '<path d="' . $d . '" fill="none" stroke="' . $kleur . '" stroke-width="3" stroke-linecap="round" class="line" pathLength="1"/>'
+        $o .= '<path d="' . $d . '" fill="none" stroke="' . $kleur . '" stroke-width="3" stroke-linecap="round"/>'
             . '<circle cx="' . $lx . '" cy="' . $ly . '" r="10" fill="' . $kleur . '" opacity=".15"/><circle cx="' . $lx . '" cy="' . $ly . '" r="5" fill="#fff" stroke="' . $kleur . '" stroke-width="3"/>';
 
         $legende .= '<span><i style="background:' . $kleur . '"></i>' . htmlspecialchars($lijn['naam']) . '</span>';
@@ -469,76 +464,55 @@ function lijngrafiek(array $lijnen, string $eenheid, string $id, array $labels):
     <!-- DUIDELIJKE ALARM MELDING BOVENAAN -->
     <div id="alarm-wrap">
     <?php if ($niveau === 'alarm') { ?>
-        <div class="alarm-bar" style="background-color: #e63946; color: white; padding: 14px 24px; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 12px; font-size: 1.05rem; box-shadow: 0 4px 12px rgba(230, 57, 70, 0.3);">
-            <?php echo ico('alert', 'white-ico'); ?>
-            <span><strong>ALARM DETECTIE:</strong> <?php echo htmlspecialchars($alarmDetail); ?>. Controleer de ruimte en verlaat het gebouw bij brand!</span>
+        <div class="alarm-bar" role="alert">
+            <strong><?php echo htmlspecialchars($alarmDetail); ?>.</strong> Controleer de ruimte. Zie je vuur of rook, ga naar buiten en bel 112.
         </div>
     <?php } ?>
     </div>
 
     <main class="dash-page">
-
-        <!-- BANNER -->
-        <section class="dash-banner">
-            <div class="dash-banner-inner">
-                <span class="live-pill" id="live-pill"><i></i> Live • bijgewerkt om <?php echo $laatsteUpdate; ?></span>
-                <h1>Dashboard</h1>
-                <p>Overzicht en bediening van je Brand-Melder</p>
-            </div>
-        </section>
-
         <div class="dash-wrap">
 
-            <!-- STATUS + OVERZICHT -->
-            <section class="card status-hero <?php echo $niveau; ?>" id="status-hero">
-                <div class="gauge">
-                    <svg viewBox="0 0 120 120" aria-hidden="true">
-                        <circle cx="60" cy="60" r="52" class="gauge-bg" pathLength="100"/>
-                        <circle cx="60" cy="60" r="52" class="gauge-ring" pathLength="100"/>
-                    </svg>
-                    <span class="gauge-core"><?php echo ico($niveau === 'uit' ? 'power' : 'flame'); ?></span>
-                </div>
-                <h2><?php echo $titel; ?></h2>
-                <p><?php echo $sub; ?></p>
-            </section>
-
-            <!-- METINGEN -->
-            <div class="section-row" id="grafieken"><h3>Metingen</h3><span>Laatste 24 uur · gemiddelde per <?php echo (int)($blok / 60); ?> min</span></div>
-            <div class="chart-grid">
-                <section class="card chart-card" id="temp-chart">
-                    <div class="chart-head">
-                        <span class="tile"><?php echo ico('therm'); ?></span>
-                        <div><small>Temperatuur</small><strong id="temp-waarde"><?php echo $huidigeTemp; ?> <em>°C</em></strong></div>
-                    </div>
-                    <?php echo lijngrafiek($tempLijnen, ' °C', 't', $tijdReeks); ?></section>
-                <section class="card chart-card" id="co2-chart">
-                    <div class="chart-head">
-                        <span class="tile blue"><?php echo ico('wind'); ?></span>
-                        <div><small>CO₂-gehalte</small><strong id="co2-waarde"><?php echo $huidigeCo2; ?> <em>ppm</em></strong></div>
-                    </div>
-                    <?php echo lijngrafiek($co2Lijnen, ' ppm', 'c', $tijdReeks); ?></section>
-                <section class="card chart-card" id="vocht-chart">
-                    <div class="chart-head">
-                        <span class="tile ok"><?php echo ico('drop'); ?></span>
-                        <div><small>Luchtvochtigheid</small><strong><?php echo $huidigeVocht; ?> <em>%</em></strong></div>
-                    </div>
-                    <?php echo lijngrafiek($vochtLijnen, ' %', 'v', $tijdReeks); ?></section>
-                <section class="card chart-card" id="gas-chart">
-                    <div class="chart-head">
-                        <span class="tile info"><?php echo ico('wind'); ?></span>
-                        <div><small>Gas / rook (MQ-2)</small><strong><?php echo $huidigGas; ?> <em>V</em></strong></div>
-                    </div>
-                    <?php echo lijngrafiek($gasLijnen, ' V', 'g', $tijdReeks); ?></section>
+            <div class="dash-kop">
+                <h1>Dashboard</h1>
+                <span id="live-pill">Laatste meting om <?php echo $laatsteUpdate; ?></span>
             </div>
 
-            <!-- BEDIENING + MELDINGEN -->
+            <!-- STATUS -->
+            <section class="status-hero <?php echo $niveau; ?>" id="status-hero">
+                <strong><?php echo $titel; ?></strong>
+                <span><?php echo htmlspecialchars($sub); ?></span>
+            </section>
+
+            <!-- LAATSTE METING PER MELDER -->
+            <table class="meet-tabel" id="meet-tabel">
+                <thead><tr><th>Melder</th><th>Temp.</th><th>CO₂</th><th>Vocht</th><th>Gas</th><th class="breed">Gemeten</th><th>Status</th></tr></thead>
+                <tbody>
+                <?php foreach ($mijnMelderLijst as $id => $naam) {
+                    [, $t, $c, $tijd, $v, $g] = $laatste[$id] ?? [null, null, null, null, null, null];
+                    $st = $toestand[$id] ?? 'Offline'; ?>
+                    <tr>
+                        <td><i class="melder-kleur" style="background: <?php echo $kleurVan[$id]; ?>"></i><?php echo htmlspecialchars($naam); ?></td>
+                        <td><?php echo waarde($t, 1, '°C'); ?></td>
+                        <td><?php echo waarde($c, 0, 'ppm'); ?></td>
+                        <td><?php echo waarde($v, 0, '%'); ?></td>
+                        <td><?php echo waarde($g, 2, 'V'); ?></td>
+                        <td class="breed"><?php echo $tijd ?? 'niet vandaag'; ?></td>
+                        <td class="st-<?php echo strtolower($st); ?>"><?php echo $st; ?></td>
+                    </tr>
+                <?php } ?>
+                <?php if (!$mijnMelderLijst) { ?><tr><td colspan="7">Nog geen melder gekoppeld. Scan de QR-code op je melder.</td></tr><?php } ?>
+                </tbody>
+            </table>
+
             <div class="dash-bottom">
-                <section class="card" id="bediening-card">
-                    <h3 class="card-title">Bediening</h3>
-                    <?php if ($mijnMelderLijst) { ?>
-                    <form method="get" class="select-wrap bedien-keuze">
-                        <span>Melder</span>
-                        <select name="melder" onchange="this.form.submit()">
+                <!-- BEDIENING -->
+                <section id="bediening">
+                    <h2>Bediening</h2>
+                    <?php if (count($mijnMelderLijst) > 1) { ?>
+                    <form method="get" action="dashBoard.php#bediening" class="regel">
+                        <label for="kiesMelder">Melder</label>
+                        <select id="kiesMelder" name="melder" onchange="this.form.submit()">
                             <?php foreach ($mijnMelderLijst as $id => $naam) { ?>
                             <option value="<?php echo htmlspecialchars($id); ?>" <?php echo (string)$id === $bedienMelder ? 'selected' : ''; ?>><?php echo htmlspecialchars($naam); ?></option>
                             <?php } ?>
@@ -546,140 +520,107 @@ function lijngrafiek(array $lijnen, string $eenheid, string $id, array $labels):
                     </form>
                     <?php } ?>
 
-                    <div class="control">
-                        <span class="tile"><?php echo ico('music'); ?></span>
-                        <div><strong>Muziekalarm</strong><small><?php echo $staat['muziek'] ? 'Speelt nu af' : 'Staat uit'; ?></small></div>
-                        <?php if ($staat['muziek']) { ?><span class="eq"><i></i><i></i><i></i><i></i></span><?php } ?>
-                    </div>
-                    <form method="post" class="btn-pair">
-                        <button name="actie" value="muziek_aan" class="ctrl-btn primary" <?php echo (!$staat['melder'] || $staat['muziek']) ? 'disabled' : ''; ?>><?php echo ico('play'); ?>Muziek aan</button>
-                        <button name="actie" value="muziek_uit" class="ctrl-btn" <?php echo !$staat['muziek'] ? 'disabled' : ''; ?>><?php echo ico('stop'); ?>Muziek uit</button>
+                    <form method="post" class="regel" id="melder-schakelaar">
+                        <span>Rookmelder<small><?php echo $melderTekst; ?></small></span>
+                        <?php if ($staat['melder']) { ?>
+                            <button type="button" class="knop rood" id="openBevestiging">Uitzetten</button>
+                        <?php } else { ?>
+                            <button name="actie" value="melder_aan" class="knop zwart">Aanzetten</button>
+                        <?php } ?>
                     </form>
 
-                    <div class="divider"></div>
-
-                    <h4>Volume (0-100)</h4>
-                    <form method="post" class="btn-pair">
-                        <input type="number" name="volume" min="0" max="100" value="<?php echo $actueelVolume; ?>" style="width:80px;padding:8px;">
-                        <button type="submit" name="actie" value="volume" class="ctrl-btn primary">Volume instellen</button>
+                    <form method="post" class="regel" id="muziek-schakelaar">
+                        <span>Muziek<small><?php echo $staat['muziek'] ? 'Speelt nu af' : 'Staat uit'; ?></small></span>
+                        <?php if ($staat['muziek']) { ?>
+                            <button name="actie" value="vorig" class="knop">Vorige</button>
+                            <button name="actie" value="volgend" class="knop">Volgende</button>
+                            <button name="actie" value="muziek_uit" class="knop zwart">Stop</button>
+                        <?php } else { ?>
+                            <button name="actie" value="muziek_aan" class="knop zwart" <?php echo !$staat['melder'] ? 'disabled' : ''; ?>>Start</button>
+                        <?php } ?>
                     </form>
 
-                    <div class="divider"></div>
-
-                    <h4>Liedje kiezen</h4>
-                    <form method="post" class="btn-pair">
-                        <input type="number" name="liedje" min="1" max="14" value="<?php echo $actueelLiedje; ?>" style="width:80px;padding:8px;">
-                        <button type="submit" name="actie" value="speel_liedje" class="ctrl-btn primary">Afspelen</button>
+                    <form method="post" class="regel">
+                        <label for="liedje">Liedje</label>
+                        <select id="liedje" name="liedje">
+                            <?php for ($n = 1; $n <= 14; $n++) { ?><option value="<?php echo $n; ?>" <?php echo $n === $actueelLiedje ? 'selected' : ''; ?>>Liedje <?php echo $n; ?></option><?php } ?>
+                        </select>
+                        <button name="actie" value="speel_liedje" class="knop" <?php echo !$staat['melder'] ? 'disabled' : ''; ?>>Speel af</button>
                     </form>
 
-                    <div class="divider"></div>
-
-                    <h4>Besturing</h4>
-                    <form method="post" class="btn-pair">
-                        <button type="submit" name="actie" value="vorig" class="ctrl-btn">⏮ Vorig</button>
-                        <button type="submit" name="actie" value="volgend" class="ctrl-btn">⏭ Volgend</button>
+                    <form method="post" class="regel">
+                        <label for="volume">Volume</label>
+                        <input type="hidden" name="actie" value="volume">
+                        <input type="range" id="volume" name="volume" min="0" max="100" value="<?php echo $actueelVolume; ?>"
+                               oninput="volumeGetal.value = this.value" onchange="this.form.submit()">
+                        <output id="volumeGetal" for="volume"><?php echo $actueelVolume; ?></output>
                     </form>
-
-                    <div class="divider"></div>
-
-                    <div class="control">
-                        <span class="tile <?php echo $niveau === 'uit' ? 'uit' : ''; ?>"><?php echo ico('power'); ?></span>
-                        <div><strong>Rookmelder</strong><small><?php echo $melderTekst; ?></small></div>
-                    </div>
-                    <?php if ($staat['melder']) { ?>
-                        <button type="button" class="ctrl-btn danger wide" id="openBevestiging"><?php echo ico('power'); ?>Rookmelder uitzetten</button>
-                    <?php } else { ?>
-                        <form method="post"><button name="actie" value="melder_aan" class="ctrl-btn success wide"><?php echo ico('power'); ?>Rookmelder aanzetten</button></form>
-                        <p class="control-warning">De rookmelder staat uit en detecteert geen rook.</p>
-                    <?php } ?>
-                    <?php if ($bedieningInfo) { ?><p class="control-warning"><?php echo $bedieningInfo; ?></p><?php } ?>
+                    <p class="uitleg">Een alarm klinkt altijd luid, ook als het volume laag staat.</p>
+                    <?php if (!$staat['melder']) { ?><p class="waarschuwing">De rookmelder staat uit en detecteert geen rook.</p><?php } ?>
+                    <?php if ($bedieningInfo) { ?><p class="waarschuwing"><?php echo $bedieningInfo; ?></p><?php } ?>
                 </section>
 
-                <section class="card" id="meldingen-card">
-                    <h3 class="card-title">Recente meldingen</h3>
-                    <?php if (!$meldingen) { ?><p class="control-warning" style="background:none;border:0;color:inherit;opacity:.7">Nog geen meldingen.</p><?php } ?>
-                    <?php foreach ($meldingen as $m) { ?>
-                        <div class="row note">
-                            <span class="tile sm <?php echo $m[2]; ?>"><?php echo ico($m[2] === 'alarm' ? 'flame' : 'bell'); ?></span>
-                            <div><strong><?php echo htmlspecialchars($m[0]); ?></strong><small><?php echo $m[1]; ?></small></div>
+                <!-- MELDINGEN -->
+                <section id="meldingen-card">
+                    <h2>Meldingen</h2>
+                    <?php if (!$meldingen) { ?><p class="uitleg">Nog geen meldingen.</p><?php } else { ?>
+                    <table class="log">
+                        <?php foreach ($meldingen as [$wanneer, $naam, $tekst, $soort]) { ?>
+                        <tr<?php echo $soort === 'alarm' ? ' class="log-alarm"' : ''; ?>>
+                            <td><?php echo $wanneer; ?></td><td><?php echo htmlspecialchars($naam); ?></td><td><?php echo htmlspecialchars($tekst); ?></td>
+                        </tr>
+                        <?php } ?>
+                    </table>
+                    <?php } ?>
+                </section>
+            </div>
+
+            <!-- GRAFIEKEN -->
+            <section id="grafieken">
+                <div class="section-row"><h2>Metingen</h2><span>Laatste 24 uur · gemiddelde per <?php echo (int)($blok / 60); ?> min</span></div>
+                <div class="chart-grid">
+                    <?php
+                    $van = $laatsteData && count($mijnMelderLijst) > 1 ? ' · ' . ($mijnMelderLijst[$laatsteData['melder_id']] ?? '') : '';
+                    $nu  = fn(string $kolom, int $cijfers) => isset($laatsteData[$kolom]) ? number_format((float)$laatsteData[$kolom], $cijfers, ',', '') : '–';
+                    foreach ([['temp-chart', 'therm', '', 'Temperatuur', '°C', $nu('temperatuur', 1), $tempLijnen],
+                              ['co2-chart', 'wind', 'blue', 'CO₂-gehalte', 'ppm', $nu('co2', 0), $co2Lijnen],
+                              ['vocht-chart', 'drop', 'ok', 'Luchtvochtigheid', '%', $nu('luchtvochtigheid', 1), $vochtLijnen],
+                              ['gas-chart', 'flame', 'info', 'Gas / rook (MQ-2)', 'V', $nu('mq2_spanning', 2), $gasLijnen]]
+                             as [$grafiekId, $icoon, $tint, $kop, $eenheid, $getal, $lijnen]) { ?>
+                    <div class="card chart-card" id="<?php echo $grafiekId; ?>">
+                        <div class="chart-head">
+                            <span class="tile <?php echo $tint; ?>"><?php echo ico($icoon); ?></span>
+                            <div><small><?php echo htmlspecialchars($kop . $van); ?></small><strong><?php echo $getal; ?> <em><?php echo $eenheid; ?></em></strong></div>
                         </div>
+                        <?php echo lijngrafiek($lijnen, ' ' . $eenheid, $grafiekId, $tijdReeks); ?>
+                    </div>
                     <?php } ?>
-                </section>
-            </div>
-
-
-<!-- MIJN MELDERS -->
-<div class="section-row" id="melders">
-    <h3>Mijn melders</h3>
-    <span>Geef elke melder een naam, bv. Woonkamer</span>
-</div>
-
-<section class="card list-card" id="melders-card">
-
-    <?php if (!$mijnMelderLijst) { ?>
-        <p class="control-warning">Er zijn nog geen melders aan je account gekoppeld. Scan de QR-code op je melder om hem te koppelen.</p>
-    <?php } ?>
-
-    <?php foreach ($mijnMelderLijst as $melder => $naam) { ?>
-        <form method="post" class="melder-rij">
-
-            <div class="melder-info">
-
-                <span class="melder-kleur"
-                      style="background-color: <?php echo $kleurVan[$melder]; ?>;">
-                </span>
-
-                <div class="melder-details">
-                    <strong>
-                        Melder ID: <?php echo htmlspecialchars($melder); ?>
-                    </strong>
-
-                    <input
-                        type="hidden"
-                        name="melder_id"
-                        value="<?php echo htmlspecialchars($melder); ?>"
-                    >
-
-                    <input
-                        type="text"
-                        name="naam"
-                        value="<?php echo htmlspecialchars($naam); ?>"
-                        maxlength="40"
-                        placeholder="Naam voor melder..."
-                    >
                 </div>
+            </section>
 
-            </div>
-
-            <button type="submit"
-                    name="actie"
-                    value="melder_naam"
-                    class="ctrl-btn primary melder-opslaan">
-                Opslaan
-            </button>
-
-            <input type="hidden" name="csrf" value="<?php echo $_SESSION['csrf']; ?>">
-            <button type="submit"
-                    formaction="koppel.php"
-                    name="actie"
-                    value="ontkoppel"
-                    class="ctrl-btn danger melder-ontkoppel"
-                    onclick="return confirm('Deze melder ontkoppelen van je account?')">
-                Ontkoppel
-            </button>
-
-        </form>
-    <?php } ?>
-
-</section>
+            <!-- MIJN MELDERS -->
+            <section id="melders">
+                <h2>Mijn melders</h2>
+                <?php foreach ($mijnMelderLijst as $melder => $naam) { ?>
+                <form method="post" class="regel melder-rij">
+                    <label for="naam<?php echo htmlspecialchars($melder); ?>">Melder <?php echo htmlspecialchars($melder); ?></label>
+                    <input type="hidden" name="melder_id" value="<?php echo htmlspecialchars($melder); ?>">
+                    <input type="hidden" name="csrf" value="<?php echo $_SESSION['csrf']; ?>">
+                    <input type="text" id="naam<?php echo htmlspecialchars($melder); ?>" name="naam" value="<?php echo htmlspecialchars($naam); ?>" maxlength="40" placeholder="bv. Woonkamer">
+                    <button name="actie" value="melder_naam" class="knop">Naam opslaan</button>
+                    <button name="actie" value="ontkoppel" formaction="koppel.php" class="knop rood"
+                            onclick="return confirm('Deze melder ontkoppelen van je account?')">Ontkoppel</button>
+                </form>
+                <?php } ?>
+                <p class="uitleg">Een melder toevoegen? Scan de QR-code die erop staat.</p>
+            </section>
 
         </div>
 
         <!-- Bevestigingsvenster -->
         <dialog id="bevestiging" class="confirm-box">
-            <span class="tile danger-tile"><?php echo ico('alert'); ?></span>
             <h3>Rookmelder uitzetten?</h3>
-            <p>Weet je zeker dat je de rookmelder wilt uitzetten? Er wordt dan <strong>geen rook of brand meer gedetecteerd</strong> en er komt geen alarm.</p>
+            <p>Er wordt dan <strong>geen rook of brand meer gedetecteerd</strong> en er komt geen alarm.</p>
             <form method="post" class="btn-pair">
                 <button type="button" class="ctrl-btn" id="annuleer">Annuleren</button>
                 <button name="actie" value="melder_uit" class="ctrl-btn danger solid">Ja, uitzetten</button>
@@ -727,8 +668,8 @@ function lijngrafiek(array $lijnen, string $eenheid, string $id, array $labels):
             groot.dataset.standaard = groot.innerHTML;
             klein.dataset.standaard = klein.textContent;
         }
-        groot.innerHTML = beste.w + ' <em>' + svg.dataset.eenheid + '</em>';
-        klein.textContent = klein.dataset.standaard + ' · ' + beste.naam + ' om ' + beste.t;
+        groot.innerHTML = String(beste.w).replace('.', ',') + ' <em>' + svg.dataset.eenheid + '</em>';
+        klein.textContent = klein.dataset.standaard.split(' · ')[0] + ' · ' + beste.naam + ' om ' + beste.t;
 
         const bol = svg.querySelector('.hover-punt');
         bol.setAttribute('cx', beste.x);
@@ -773,7 +714,8 @@ function lijngrafiek(array $lijnen, string $eenheid, string $id, array $labels):
             }
 
             // Grafieken niet vervangen zolang er een punt aangeduid is
-            ['temp-chart', 'co2-chart', 'vocht-chart', 'gas-chart', 'live-pill', 'meldingen-card'].forEach(id => {
+            ['temp-chart', 'co2-chart', 'vocht-chart', 'gas-chart', 'live-pill', 'meldingen-card',
+             'meet-tabel', 'melder-schakelaar', 'muziek-schakelaar'].forEach(id => {
                 const nieuwEl = doc.getElementById(id);
                 const huidigEl = document.getElementById(id);
                 if (nieuwEl && huidigEl && nieuwEl.innerHTML !== huidigEl.innerHTML && !huidigEl.querySelector('[data-standaard]')) {

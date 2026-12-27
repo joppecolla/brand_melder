@@ -144,7 +144,6 @@ function ico(string $n, string $extra = ''): string {
                     <h3 class="card-title">CO₂-alarmwaarde</h3>
 
                     <div class="control">
-                        <span class="tile blue"><?php echo ico('bell'); ?></span>
                         <div><small>Alarm gaat af vanaf</small><strong class="threshold-value" id="alarmWeergave"><?php echo $beginAlarm; ?> <em>ppm</em></strong></div>
                     </div>
 
@@ -162,7 +161,6 @@ function ico(string $n, string $extra = ''): string {
                     <h3 class="card-title">Verzendinterval ESP</h3>
 
                     <div class="control">
-                        <span class="tile blue"><?php echo ico('clock'); ?></span>
                         <div><small>De ESP stuurt zijn metingen door</small><strong class="threshold-value" id="intervalWeergave">elke 2 min</strong></div>
                     </div>
 
@@ -180,7 +178,6 @@ function ico(string $n, string $extra = ''): string {
                     <h3 class="card-title">MQ-2-alarmwaarde (gas / rook)</h3>
 
                     <div class="control">
-                        <span class="tile blue"><?php echo ico('wind'); ?></span>
                         <div><small>Alarm gaat af boven</small><strong class="threshold-value" id="mq2Weergave">2 <em>V</em></strong></div>
                     </div>
 
@@ -212,7 +209,6 @@ function ico(string $n, string $extra = ''): string {
             <section class="card">
                 <div class="chart-toolbar">
                     <div class="chart-head">
-                        <span class="tile blue" id="grafiekIcoon"><?php echo ico('chart'); ?></span>
                         <div><small id="grafiekLabel">CO₂-gehalte</small><strong id="grafiekTitel">Alle devices</strong></div>
                     </div>
                     <div class="segmented" role="tablist" aria-label="Meetwaarde">
@@ -231,7 +227,6 @@ function ico(string $n, string $extra = ''): string {
             <section class="card">
                 <div class="table-toolbar">
                     <div class="chart-head">
-                        <span class="tile"><?php echo ico('table'); ?></span>
                         <div><small>Overzicht</small><strong class="small-strong">Alle metingen</strong></div>
                     </div>
                     <label class="select-wrap">
@@ -521,7 +516,7 @@ function tekenGrafiek() {
             const cx = ((p[i - 1][0] + p[i][0]) / 2).toFixed(1);
             pad += ` C${cx},${p[i - 1][1].toFixed(1)} ${cx},${p[i][1].toFixed(1)} ${p[i][0].toFixed(1)},${p[i][1].toFixed(1)}`;
         }
-        svg.append(el('path', {d: pad, fill: 'none', stroke: d.kleur, 'stroke-width': 3, 'stroke-linecap': 'round', class: 'line', pathLength: 1}));
+        svg.append(el('path', {d: pad, fill: 'none', stroke: d.kleur, 'stroke-width': 3, 'stroke-linecap': 'round'}));
         p.forEach(([px, py, v, i]) => {
             const boven = soort.grens !== null && v >= soort.grens;
             const c = el('circle', {cx: px, cy: py, r: boven ? 5 : 3.5, fill: boven ? 'var(--red)' : '#fff', stroke: boven ? '#fff' : d.kleur, 'stroke-width': 2, class: 'punt'});
