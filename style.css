@@ -237,19 +237,19 @@ img {
 .section-row { display: flex; justify-content: space-between; align-items: baseline; margin: 38px 0 12px; }
 .section-row h2 { margin: 0; } .section-row h3 { font-size: 1.25rem; font-weight: 600; } .section-row span { color: var(--muted); font-size: .92rem; }
 .control { padding-bottom: 14px; } .control small { display: block; color: var(--muted); }
-.btn-pair { display: flex; gap: 10px; margin-top: 6px; }
+
 .ctrl-btn { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 46px; padding: 0 18px;
     border: 1px solid #8b8b86; border-radius: 3px; background: #fff; color: var(--navy); font: inherit; font-weight: 600; cursor: pointer; }
 .ctrl-btn:hover:not(:disabled) { border-color: var(--navy); }
 .ctrl-btn.primary { background: var(--navy); border-color: var(--navy); color: #fff; }
 .ctrl-btn.danger { color: var(--red); }
-.ctrl-btn.danger.solid { background: var(--red); border-color: var(--red); color: #fff; }
+
 .ctrl-btn.wide { width: 100%; }
 .ctrl-btn:disabled { opacity: .4; cursor: not-allowed; }
 .divider { height: 1px; background: var(--border); margin: 16px 0; }
-.confirm-box { margin: auto; width: min(430px, calc(100% - 32px)); padding: 26px; border: 2px solid var(--navy); border-radius: 3px; }
-.confirm-box::backdrop { background: rgba(0,0,0,.5); }
-.confirm-box h3 { font-size: 1.25rem; font-weight: 600; margin-bottom: 8px; } .confirm-box p { margin-bottom: 20px; }
+
+
+
 
 @media (max-width: 860px) {
     .dash-bottom, .chart-grid { grid-template-columns: minmax(0, 1fr); }

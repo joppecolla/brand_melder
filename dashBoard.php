@@ -56,10 +56,9 @@ if ($bedienMelder === null || !isset($mijnMelderLijst[$bedienMelder])) {
 }
 $bedienMelder = $bedienMelder === null ? null : (string)$bedienMelder;
 
-// Bediening per melder (muziek, liedje, volume, aan/uit)
+// Bediening per melder (muziek, liedje, volume)
 $pdo->exec("CREATE TABLE IF NOT EXISTS melder_bediening (
     melder_id      text PRIMARY KEY,
-    melder_aan     boolean NOT NULL DEFAULT true,
     muziek         boolean NOT NULL DEFAULT false,
     volume         integer NOT NULL DEFAULT 25,
     gekozen_liedje integer NOT NULL DEFAULT 1
@@ -177,7 +176,7 @@ function meld(PDO $pdo, string $tekst, string $niveau, ?string $melderId = null)
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     switch ($_POST['actie'] ?? '') {
         case 'muziek_aan':
-            if (bedien($pdo, $bedienMelder, 'muziek = true', 'AND melder_aan = true AND muziek = false')) {
+            if (bedien($pdo, $bedienMelder, 'muziek = true', 'AND muziek = false')) {
                 meld($pdo, 'Muziekalarm gestart', 'info', $bedienMelder);            }
             break;
         case 'muziek_uit':
@@ -191,7 +190,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         case 'speel_liedje':
             $liedje = max(1, min(14, (int)($_POST['liedje'] ?? 1)));
-            bedien($pdo, $bedienMelder, 'gekozen_liedje = ?, muziek = true', 'AND melder_aan = true', [$liedje]);
+            bedien($pdo, $bedienMelder, 'gekozen_liedje = ?, muziek = true', '', [$liedje]);
             break;
 
         case 'volgend':
@@ -202,14 +201,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             bedien($pdo, $bedienMelder, 'gekozen_liedje = CASE WHEN gekozen_liedje - 1 < 1 THEN 14 ELSE gekozen_liedje - 1 END');
             break;
 
-        case 'melder_uit':
-            if (bedien($pdo, $bedienMelder, 'melder_aan = false, muziek = false', 'AND melder_aan = true')) {
-                meld($pdo, 'Uitzetten aangevraagd via dashboard', 'info', $bedienMelder);            }
-            break;
-        case 'melder_aan':
-            if (bedien($pdo, $bedienMelder, 'melder_aan = true', 'AND melder_aan = false')) {
-                meld($pdo, 'Aanzetten aangevraagd via dashboard', 'info', $bedienMelder);            }
-            break;
         case 'melder_naam':
             $naam   = mb_substr(trim($_POST['naam'] ?? ''), 0, 40);
             $melder = (string)($_POST['melder_id'] ?? '');
@@ -231,7 +222,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 // ---------- 4. Toestand van de melder zoals de melder zelf die doorgeeft ----------
 try {
-    $ms = $pdo->query("SELECT melder_aan, muziek, apparaat_aan, apparaat_modus, alarm_actief, alarm_gedempt, alarm_reden, volume, gekozen_liedje,
+    $ms = $pdo->query("SELECT muziek, apparaat_modus, alarm_actief, alarm_gedempt, alarm_reden, volume, gekozen_liedje,
                              EXTRACT(EPOCH FROM (now() - laatste_contact)) AS seconden
                       FROM melder_status WHERE id = 1")->fetch(PDO::FETCH_ASSOC);
     $pdo->exec("ALTER TABLE meldingen ADD COLUMN IF NOT EXISTS melder_id text");
@@ -245,7 +236,7 @@ try {
 
 // De knoppen tonen de instellingen van de gekozen melder
 if ($bedienMelder !== null) {
-    $st = $pdo->prepare("SELECT melder_aan, muziek, volume, volume_procent, gekozen_liedje FROM melder_bediening WHERE melder_id = ?");
+    $st = $pdo->prepare("SELECT muziek, volume, volume_procent, gekozen_liedje FROM melder_bediening WHERE melder_id = ?");
     $st->execute([$bedienMelder]);
     $ms = array_merge($ms, $st->fetch(PDO::FETCH_ASSOC) ?: []);
 }
@@ -254,14 +245,12 @@ if ($bedienMelder !== null) {
 $actueelVolume = (int)($ms['volume_procent'] ?? round((int)($ms['volume'] ?? 25) * 100 / 30));   // in procent
 $actueelLiedje = (int)($ms['gekozen_liedje'] ?? 1);
 
-$staat        = ['melder' => pgBool($ms['melder_aan']), 'muziek' => pgBool($ms['muziek'])];
-$apparaatAan  = pgBool($ms['apparaat_aan']);
+$staat        = ['muziek' => pgBool($ms['muziek'])];
 $lokaal       = ($ms['apparaat_modus'] === 'lokaal');
 $seconden     = $ms['seconden'] !== null ? (float)$ms['seconden'] : null;
 $contactVers  = ($seconden !== null && $seconden <= 90);   
 $alarmActief  = pgBool($ms['alarm_actief']);
 $gedempt      = pgBool($ms['alarm_gedempt']);
-$wijzigingBezig = $contactVers && !$lokaal && ($staat['melder'] !== $apparaatAan);
 
 // Per device van deze gebruiker: is hij online en geeft hij alarm?
 $pdo->exec("CREATE TABLE IF NOT EXISTS melder_toestand (
@@ -272,22 +261,14 @@ $pdo->exec("CREATE TABLE IF NOT EXISTS melder_toestand (
     gedempt          boolean NOT NULL DEFAULT false,
     reden            text NOT NULL DEFAULT ''
 )");
-$pdo->exec("ALTER TABLE melder_toestand ADD COLUMN IF NOT EXISTS aan boolean NOT NULL DEFAULT true");
-$st = $pdo->prepare("SELECT melder_id, modus, alarm, gedempt, reden, aan, EXTRACT(EPOCH FROM (now() - laatste_contact)) AS seconden                     FROM melder_toestand WHERE $mijnMelders");
+$st = $pdo->prepare("SELECT melder_id, modus, alarm, gedempt, reden, EXTRACT(EPOCH FROM (now() - laatste_contact)) AS seconden                     FROM melder_toestand WHERE $mijnMelders");
 $st->execute($gebruiker);
 $onlineMelders = [];   
 $alarmMelders  = [];   
-$bedienOnline  = false;
-$bedienLokaal  = false;
 $toestand      = [];   // per melder: tekst voor de tabel
 foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $m) {
-    if ((string)$m['melder_id'] === $bedienMelder) {
-        $bedienLokaal = ($m['modus'] === 'lokaal');
-        $bedienOnline = !$bedienLokaal && (float)$m['seconden'] <= 90;
-        $apparaatAan  = pgBool($m['aan']);
-    }
     $toestand[$m['melder_id']] = $m['modus'] === 'lokaal' ? 'Lokaal' : ((float)$m['seconden'] > 90 ? 'Offline'
-        : (pgBool($m['alarm']) ? 'Alarm' : (pgBool($m['aan']) ? 'Online' : 'Uitgezet')));
+        : (pgBool($m['alarm']) ? 'Alarm' : 'Online'));
     if ($m['modus'] === 'lokaal' || (float)$m['seconden'] > 90) { continue; }
     $naam = $mijnMelderLijst[$m['melder_id']] ?? 'Melder ' . $m['melder_id'];
     $onlineMelders[] = $naam;
@@ -299,7 +280,6 @@ foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $m) {
 $contactVers = count($onlineMelders) > 0;   
 $lokaal      = false;                       
 $alarmActief = count($alarmMelders) > 0;
-$wijzigingBezig = $bedienOnline && ($staat['melder'] !== $apparaatAan);
 if ($contactVers) { $verbinding = 'Online';  $onlineKleur = 'online';  $verbindingDetail = implode(', ', $onlineMelders); }
 else              { $verbinding = 'Offline'; $onlineKleur = 'offline'; $verbindingDetail = $mijnMelderLijst ? 'Geen enkel device is online' : 'Nog geen devices gekoppeld'; }
 
@@ -309,14 +289,8 @@ if ($demoAlarm) { $alarmDetail = 'Demo-alarm (Rook gedetecteerd)'; }
 if ($demoAlarm)           { $niveau = 'alarm'; $systeemStatus = 'Alarm';             $titel = 'Alarm!';               $sub = $alarmDetail . '.'; }
 elseif (!$contactVers)    { $niveau = 'uit';   $systeemStatus = 'Offline';           $titel = 'Offline';              $sub = 'Geen enkel device is online. De status is onbekend.'; }
 elseif ($alarmActief)     { $niveau = 'alarm'; $systeemStatus = 'Alarm';             $titel = 'Alarm!';               $sub = $alarmDetail . '.'; }
-elseif (!$apparaatAan)    { $niveau = 'uit';   $systeemStatus = 'Uitgeschakeld';     $titel = 'Melder uitgeschakeld'; $sub = 'De rookmelder detecteert momenteel niets.'; }
 else                      { $niveau = 'ok';    $systeemStatus = 'Actief & Veilig';   $titel = 'Geen alarm';           $sub = 'Online: ' . implode(', ', $onlineMelders) . '.'; }
-if ($wijzigingBezig && $niveau !== 'alarm') { $sub .= ' Wijziging wordt doorgegeven aan de melder…'; }
 
-if ($bedienLokaal)         { $melderTekst = 'Lokale modus, niet bereikbaar'; }
-elseif (!$bedienOnline)    { $melderTekst = 'Geen verbinding'; }
-elseif ($wijzigingBezig)   { $melderTekst = 'Wijziging wordt doorgegeven…'; }
-else                       { $melderTekst = $apparaatAan ? 'Actief en bewaakt' : 'Uitgeschakeld'; }
 $bedieningInfo = ($lokaal || !$contactVers) ? 'De melder is nu niet bereikbaar. Je keuze wordt toegepast zodra hij weer online is.' : '';
 
 $meldingen = [];
@@ -520,15 +494,6 @@ function lijngrafiek(array $lijnen, string $eenheid, string $id, array $labels):
                     </form>
                     <?php } ?>
 
-                    <form method="post" class="regel" id="melder-schakelaar">
-                        <span>Rookmelder<small><?php echo $melderTekst; ?></small></span>
-                        <?php if ($staat['melder']) { ?>
-                            <button type="button" class="knop rood" id="openBevestiging">Uitzetten</button>
-                        <?php } else { ?>
-                            <button name="actie" value="melder_aan" class="knop zwart">Aanzetten</button>
-                        <?php } ?>
-                    </form>
-
                     <form method="post" class="regel" id="muziek-schakelaar">
                         <span>Muziek<small><?php echo $staat['muziek'] ? 'Speelt nu af' : 'Staat uit'; ?></small></span>
                         <?php if ($staat['muziek']) { ?>
@@ -536,7 +501,7 @@ function lijngrafiek(array $lijnen, string $eenheid, string $id, array $labels):
                             <button name="actie" value="volgend" class="knop">Volgende</button>
                             <button name="actie" value="muziek_uit" class="knop zwart">Stop</button>
                         <?php } else { ?>
-                            <button name="actie" value="muziek_aan" class="knop zwart" <?php echo !$staat['melder'] ? 'disabled' : ''; ?>>Start</button>
+                            <button name="actie" value="muziek_aan" class="knop zwart">Start</button>
                         <?php } ?>
                     </form>
 
@@ -545,7 +510,7 @@ function lijngrafiek(array $lijnen, string $eenheid, string $id, array $labels):
                         <select id="liedje" name="liedje">
                             <?php for ($n = 1; $n <= 14; $n++) { ?><option value="<?php echo $n; ?>" <?php echo $n === $actueelLiedje ? 'selected' : ''; ?>>Liedje <?php echo $n; ?></option><?php } ?>
                         </select>
-                        <button name="actie" value="speel_liedje" class="knop" <?php echo !$staat['melder'] ? 'disabled' : ''; ?>>Speel af</button>
+                        <button name="actie" value="speel_liedje" class="knop">Speel af</button>
                     </form>
 
                     <form method="post" class="regel">
@@ -556,7 +521,7 @@ function lijngrafiek(array $lijnen, string $eenheid, string $id, array $labels):
                         <output id="volumeGetal" for="volume"><?php echo $actueelVolume; ?></output>
                     </form>
                     <p class="uitleg">Een alarm klinkt altijd luid, ook als het volume laag staat.</p>
-                    <?php if (!$staat['melder']) { ?><p class="waarschuwing">De rookmelder staat uit en detecteert geen rook.</p><?php } ?>
+
                     <?php if ($bedieningInfo) { ?><p class="waarschuwing"><?php echo $bedieningInfo; ?></p><?php } ?>
                 </section>
 
@@ -617,26 +582,9 @@ function lijngrafiek(array $lijnen, string $eenheid, string $id, array $labels):
 
         </div>
 
-        <!-- Bevestigingsvenster -->
-        <dialog id="bevestiging" class="confirm-box">
-            <h3>Rookmelder uitzetten?</h3>
-            <p>Er wordt dan <strong>geen rook of brand meer gedetecteerd</strong> en er komt geen alarm.</p>
-            <form method="post" class="btn-pair">
-                <button type="button" class="ctrl-btn" id="annuleer">Annuleren</button>
-                <button name="actie" value="melder_uit" class="ctrl-btn danger solid">Ja, uitzetten</button>
-            </form>
-        </dialog>
     </main>
 
     <script>
-    // Bevestigingsvenster openen en sluiten
-    document.addEventListener('click', (e) => {
-        const dlg = document.getElementById('bevestiging');
-        if (!dlg) return;
-        if (e.target.closest('#openBevestiging')) dlg.showModal();
-        if (e.target.closest('#annuleer')) dlg.close();
-    });
-
     // Grafiek: standaardwaarde terugzetten
     function toonStandaard(svg) {
         const kop = svg.closest('.chart-card').querySelector('.chart-head');
@@ -715,7 +663,7 @@ function lijngrafiek(array $lijnen, string $eenheid, string $id, array $labels):
 
             // Grafieken niet vervangen zolang er een punt aangeduid is
             ['temp-chart', 'co2-chart', 'vocht-chart', 'gas-chart', 'live-pill', 'meldingen-card',
-             'meet-tabel', 'melder-schakelaar', 'muziek-schakelaar'].forEach(id => {
+             'meet-tabel', 'muziek-schakelaar'].forEach(id => {
                 const nieuwEl = doc.getElementById(id);
                 const huidigEl = document.getElementById(id);
                 if (nieuwEl && huidigEl && nieuwEl.innerHTML !== huidigEl.innerHTML && !huidigEl.querySelector('[data-standaard]')) {
