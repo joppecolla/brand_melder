@@ -53,6 +53,64 @@ function bedieningVan(PDO $pdo, ?string $melderId, array $old): array {
     return array_merge($old, $st->fetch(PDO::FETCH_ASSOC));
 }
 
+// Mag dit bericht van deze melder komen? Een melder zonder geregistreerde sleutel mag altijd door (oude ESP-code).
+// De admin laat op de pagina QR-codes 15 minuten lang een nieuwe sleutel toe; de eerste die binnenkomt telt.
+function sleutelKlopt(PDO $pdo, ?string $melderId, string $sleutel): bool {
+    if ($melderId === null) { return true; }
+    $pdo->exec("CREATE TABLE IF NOT EXISTS melder_sleutel (
+        melder_id      text PRIMARY KEY,
+        sleutel_hash   text,
+        toegelaten_tot timestamptz
+    )");
+    $hash = preg_match('/^[0-9a-f]{32}$/', $sleutel) ? hash('sha256', $sleutel) : null;
+    if ($hash !== null) {
+        $st = $pdo->prepare("UPDATE melder_sleutel SET sleutel_hash = ?, toegelaten_tot = NULL WHERE melder_id = ? AND toegelaten_tot > now()");
+        $st->execute([$hash, $melderId]);
+        if ($st->rowCount() > 0) { meld($pdo, 'Melder beveiligd met een sleutel', 'ok', $melderId); }
+    }
+    $st = $pdo->prepare("SELECT sleutel_hash FROM melder_sleutel WHERE melder_id = ?");
+    $st->execute([$melderId]);
+    $bekend = $st->fetchColumn();
+    return !$bekend || ($hash !== null && hash_equals($bekend, $hash));
+}
+
+// Bewaart één meting. $leeftijd = hoeveel seconden geleden ze gemeten is (metingen van toen de wifi weg was).
+// Geeft false als temperatuur of CO2 ontbreekt of onmogelijk is.
+function bewaarMeting(PDO $pdo, ?string $melderId, array $m, bool $alarm, bool $gedempt, int $leeftijd = 0, int $marge = 0): bool {
+    $temperatuur = meetwaarde($m, 'temperatuur', -20, 80);
+    $co2         = meetwaarde($m, 'co2', 300, 65000);
+    if ($temperatuur === null || $co2 === null) { return false; }
+    $mq2Raw = meetwaarde($m, 'mq2_raw', 0, 4095);
+
+    $waarden = [
+        $melderId,
+        $temperatuur,
+        meetwaarde($m, 'luchtvochtigheid', 0, 100),
+        (int)$co2,
+        $mq2Raw === null ? null : (int)$mq2Raw,
+        meetwaarde($m, 'mq2_spanning', 0, 5),
+        (int)(meetwaarde($m, 'batterij', 0, 100) ?? 100),
+        $alarm ? 'true' : 'false',
+        $gedempt ? 'true' : 'false'
+    ];
+    $velden = 'melder_id, temperatuur, luchtvochtigheid, co2, mq2_raw, mq2_spanning, batterij, alarm, gedempt';
+    if ($leeftijd === 0) {
+        $pdo->prepare("INSERT INTO sensor_data ($velden) VALUES (?, ?, ?, ?, ?, ?, ?, CAST(? AS boolean), CAST(? AS boolean))")->execute($waarden);
+        return true;
+    }
+
+    // Een nagestuurde meting die toch al was aangekomen, wordt niet dubbel bewaard
+    $st = $pdo->prepare("SELECT 1 FROM sensor_data WHERE melder_id = ?
+                         AND abs(EXTRACT(EPOCH FROM (now() - created_at::timestamptz)) - ?) <= ? LIMIT 1");
+    $st->execute([$melderId, $leeftijd, $marge]);
+    if ($st->fetchColumn() === false) {
+        $pdo->prepare("INSERT INTO sensor_data ($velden, created_at)
+                       VALUES (?, ?, ?, ?, ?, ?, ?, CAST(? AS boolean), CAST(? AS boolean), now() - ? * interval '1 second')")
+            ->execute(array_merge($waarden, [$leeftijd]));
+    }
+    return true;
+}
+
 function ontvangersVoorMelder(PDO $pdo, ?string $melderId): array {
     $adressen = [];
 
@@ -352,34 +410,32 @@ try {
     $melderId    = trim((string)($in['melder_id'] ?? ($in['device_id'] ?? '')));
     if (!preg_match('/^[A-Za-z0-9_-]{1,30}$/', $melderId)) { $melderId = null; }
 
+    $stap = 'sleutel controleren';
+    if (!sleutelKlopt($pdo, $melderId, (string)($_SERVER['HTTP_X_MELDER_SLEUTEL'] ?? ''))) {
+        error_log("api.php: bericht voor melder $melderId geweigerd, sleutel klopt niet");
+        http_response_code(403);
+        echo json_encode(['ok' => false, 'fout' => 'sleutel']);
+        exit;
+    }
+
     // Een onmogelijke meting wordt niet bewaard, maar het alarm hieronder gaat altijd door
+    $stap = 'meting opslaan';
+    $pdo->exec("ALTER TABLE sensor_data ADD COLUMN IF NOT EXISTS melder_id text");
+    $pdo->exec("ALTER TABLE sensor_data ADD COLUMN IF NOT EXISTS luchtvochtigheid real");
+    $pdo->exec("ALTER TABLE sensor_data ADD COLUMN IF NOT EXISTS mq2_raw integer");
+    $pdo->exec("ALTER TABLE sensor_data ADD COLUMN IF NOT EXISTS mq2_spanning real");
+    $heeftMeting = bewaarMeting($pdo, $melderId, $in, $alarm, $gedempt);
     $temperatuur = meetwaarde($in, 'temperatuur', -20, 80);
     $co2         = meetwaarde($in, 'co2', 300, 65000);
     $mq2Spanning = meetwaarde($in, 'mq2_spanning', 0, 5);
-    $heeftMeting = $temperatuur !== null && $co2 !== null;
-    if ($heeftMeting) {
-        $stap = 'meting opslaan';
-        $pdo->exec("ALTER TABLE sensor_data ADD COLUMN IF NOT EXISTS melder_id text");
-        $pdo->exec("ALTER TABLE sensor_data ADD COLUMN IF NOT EXISTS luchtvochtigheid real");
-        $pdo->exec("ALTER TABLE sensor_data ADD COLUMN IF NOT EXISTS mq2_raw integer");
-        $pdo->exec("ALTER TABLE sensor_data ADD COLUMN IF NOT EXISTS mq2_spanning real");
 
-        $luchtvochtigheid = meetwaarde($in, 'luchtvochtigheid', 0, 100);
-        $mq2Raw           = meetwaarde($in, 'mq2_raw', 0, 4095);
-
-        $pdo->prepare("INSERT INTO sensor_data (melder_id, temperatuur, luchtvochtigheid, co2, mq2_raw, mq2_spanning, batterij, alarm, gedempt)
-                       VALUES (?, ?, ?, ?, ?, ?, ?, CAST(? AS boolean), CAST(? AS boolean))")
-            ->execute([
-                $melderId,
-                $temperatuur,
-                $luchtvochtigheid,
-                (int)$co2,
-                $mq2Raw === null ? null : (int)$mq2Raw,
-                $mq2Spanning,
-                (int)(meetwaarde($in, 'batterij', 0, 100) ?? 100),
-                $alarm ? 'true' : 'false',
-                $gedempt ? 'true' : 'false'
-            ]);
+    // Metingen van toen de melder geen wifi had: maximaal 50 per bericht en 7 dagen oud
+    $stap = 'oude metingen opslaan';
+    $marge = max(4, min(20, intdiv((int)($old['verzend_interval'] ?? 120), 2) - 1));
+    foreach (array_slice(is_array($in['oud'] ?? null) ? $in['oud'] : [], 0, 50) as $m) {
+        $leeftijd = is_array($m) ? meetwaarde($m, 'leeftijd', 1, 7 * 86400) : null;
+        if ($leeftijd === null) { continue; }
+        bewaarMeting($pdo, $melderId, $m, (bool)($m['alarm'] ?? false), (bool)($m['gedempt'] ?? false), (int)$leeftijd, $marge);
     }
 
     $stap = 'meldingen opslaan';
@@ -446,8 +502,18 @@ try {
     // Antwoord terugsturen naar de ESP32 (inclusief volume, gekozen liedje en drempels)
     $stap = 'bediening lezen';
     $old = bedieningVan($pdo, $melderId, $old);
+
+    // De melder ging zelf naar het volgende liedje. Koos iemand intussen een ander liedje, dan wint die keuze.
+    $van  = meetwaarde($in, 'liedje_van', 1, 99);
+    $naar = meetwaarde($in, 'liedje_naar', 1, 99);
+    if ($melderId !== null && $van !== null && $naar !== null && (int)$old['gekozen_liedje'] === (int)$van) {
+        $st = $pdo->prepare("UPDATE melder_bediening SET gekozen_liedje = ? WHERE melder_id = ? AND gekozen_liedje = ?");
+        $st->execute([(int)$naar, $melderId, (int)$van]);
+        $old = bedieningVan($pdo, $melderId, $old);
+    }
     echo json_encode([
         'ok' => true,
+        'versie' => 2,   // vanaf 2 kan de server oude metingen en 'volgend liedje' verwerken
         // De melder staat altijd aan; de ESP-code verwacht dit veld nog
         'melder' => true,
         'muziek' => pgBool($old['muziek']),

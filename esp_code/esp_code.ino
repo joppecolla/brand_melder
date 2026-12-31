@@ -8,16 +8,23 @@
 #include <ScioSense_ENS160.h>
 #include <DHT20.h>
 #include <DFRobotDFPlayerMini.h>
+#include <esp_task_wdt.h>
 
 // --- CONFIGURATIE ---
 #define TEMP_ALARM_THRESHOLD 35.0   // °C
 #define CO2_HYSTERESE        50     // alarm stopt pas onder (drempel - 50) ppm
 #define TEMP_HYSTERESE       1.0    // alarm stopt pas onder (drempel - 1) °C
-#define MQ2_HYSTERESE        0.2f   // V (alarm stopt pas onder drempel - hysterese)
+#define MQ2_HYSTERESE        0.2f   // V (alarm stopt pas onder drempel - hysterese, maar nooit lager dan de halve drempel)
+
+// !!! ELKE MELDER HEEFT EEN EIGEN NUMMER: controleer dit vóór je uploadt !!!
 #define melder_id            1
 
+// Wifi-netwerk dat de melder zelf opzet als hij nog geen (bereikbare) wifi kent
+#define PORTAAL_NAAM         "ESP32_Brandmelder"
+#define PORTAAL_WACHTWOORD   "12345678"
+
 const int           DEFAULT_CO2_ALARM_THRESHOLD = 1000;               // ppm
-const float         DEFAULT_MQ2_ALARM_SPANNING  = 2.0f;               // V (sensoruitgang na spanningsdeler)
+const float         DEFAULT_MQ2_ALARM_SPANNING  = 0.3f;               // V (sensoruitgang na spanningsdeler)
 const unsigned long DEFAULT_VERZEND_INTERVAL_MS = 120000;             // standaard elke 2 minuten
 const int           MAX_SAMPLES                 = 120;                // 3600 s / 30 s
 unsigned long       verzendIntervalMs = DEFAULT_VERZEND_INTERVAL_MS;
@@ -27,6 +34,10 @@ const unsigned long snoozeMs          = 300000;                       // na knop
 const unsigned long alarmGraceMs      = 60000;                        // 60 s om het alarm te annuleren, daarna pas melding naar de website
 const unsigned long alarmPostMinGapMs = 10000;                        // min. tijd tussen alarm-posts
 const unsigned long debounceDelay     = 50;
+const unsigned long mq2IntervalMs     = 1000;                         // rook wordt elke seconde gemeten, los van het verzendinterval
+const int           mq2MetingenNodig  = 3;                            // pas alarm na 3 metingen na elkaar boven de drempel (geen vals alarm door één piek)
+const uint32_t      watchdogMs        = 60000;                        // loopt de code 60 s vast, dan herstart de melder vanzelf
+const unsigned long nastuurIntervalMs = 5000;                         // tijd tussen twee pakketjes oude metingen
 const unsigned long mq2OpwarmMs       = 180000;                       // MQ-2 geeft de eerste 3 min geen alarm (opwarmen)
 
 // I2C-bus voor DHT20
@@ -43,7 +54,7 @@ ScioSense_ENS160 ens160(ENS160_I2CADDR_1);
 #define LED_GROEN_PIN  5
 #define LED_ROOD_PIN   12   // 3 rode alarm-LEDs
 #define MQ2_AO_PIN     6    // Analoge uitgang MQ-2 (via spanningsdeler) op GPIO 6
-#define BUTTON1_PIN    16   // Knop 1: annuleren (alarm 10 s stil + muziek stoppen)
+#define BUTTON1_PIN    16   // Knop 1: annuleren (alarm 5 min stil + muziek stoppen)
 #define BUTTON2_PIN    15   // Knop 2: willekeurig liedje starten (niet tijdens een alarm, zet nooit een alarm aan)
                             // Knop 1 + 2 samen: wifi aan/uit (online / lokale modus)
 
@@ -60,7 +71,7 @@ const float MQ2_R2 = 10000.0f;
 HardwareSerial mp3Serial(1);
 DFRobotDFPlayerMini dfPlayer;
 const int totaalAantalLiedjes = 14; 
-const int ALARM_VOLUME = 25;   // alarm altijd op maximaal volume (DFPlayer: 0-30), los van het dashboard
+const int ALARM_VOLUME = 25;   // alarm altijd luid (DFPlayer: 0-30), los van het dashboard
 
 unsigned long lastSongStart = 0;
 const unsigned long songIntervalMs = 300000; // Vangnet: als de melder 'liedje klaar' mist, start na 5 min toch het volgende liedje
@@ -88,7 +99,9 @@ float mq2SensorSpanning = 0.0f;
 // Systeemstatus
 bool onlineModus = true;           
 bool internetVerbonden = false;
-bool melderAan = true;             
+int  serverVersie = 0;             // vanaf 2 kan de server oude metingen en "volgend liedje" verwerken
+char sleutel[33] = "";             // geheime sleutel van deze melder, bij de eerste start gemaakt en bewaard in het flashgeheugen
+WiFiManager wm;
 const unsigned long pingIntervalMs = 15000;  
 unsigned long lastPing = 0;
 
@@ -112,6 +125,8 @@ bool musicStarted = false;
 int gekozenLiedje = 0;
 int laatsteLiedje = 0;   // om niet twee keer hetzelfde liedje achter elkaar te kiezen
 int vorigGekozenLiedje = -1; 
+int liedjeVan = 0;       // melder ging zelf van dit liedje ...
+int liedjeNaar = 0;      // ... naar dit liedje; 0 = de server weet het al
 int huidigVolume = 25;
 int vorigVolume = -1;
 
@@ -125,6 +140,22 @@ int   sampleCount = 0;
 int   tickCount = 0;     
 
 unsigned long previousSensorMillis = 0;
+unsigned long previousMq2Millis = 0;
+int mq2TeHoog = 0;       // aantal metingen na elkaar boven de drempel
+
+// Metingen die niet verstuurd raakten (geen wifi of server). Bij 720 stuks van 2 minuten is dat 24 uur.
+// Is de buffer vol, dan valt de oudste meting weg. Na een herstart is de buffer leeg.
+struct OudeMeting {
+  unsigned long tijd;
+  float temp, hum, mq2Volt;
+  int   co2, mq2Raw;
+  bool  alarm, gedempt;
+};
+const int  MAX_BUFFER  = 720;
+const int  PER_PAKKET  = 10;
+OudeMeting buffer[MAX_BUFFER];
+int        bufferStart = 0;
+int        bufferAantal = 0;
 
 // Knop-status (moet vóór de eerste functie staan, anders ziet de Arduino-IDE het type niet)
 struct Knop {
@@ -260,9 +291,24 @@ void updateTemp() {
 }
 
 void updateMq2() {
-    if (millis() < mq2OpwarmMs) return;   // sensor warmt nog op
-  if (!mq2Hoog && mq2SensorSpanning > mq2AlarmThreshold) mq2Hoog = true;
-  else if (mq2Hoog && mq2SensorSpanning < (mq2AlarmThreshold - MQ2_HYSTERESE)) mq2Hoog = false;
+  if (millis() < mq2OpwarmMs) return;   // sensor warmt nog op
+  mq2TeHoog = (mq2SensorSpanning > mq2AlarmThreshold) ? mq2TeHoog + 1 : 0;
+  float stopGrens = mq2AlarmThreshold - fminf(MQ2_HYSTERESE, mq2AlarmThreshold / 2.0f);
+  if (!mq2Hoog && mq2TeHoog >= mq2MetingenNodig) mq2Hoog = true;
+  else if (mq2Hoog && mq2SensorSpanning < stopGrens) mq2Hoog = false;
+}
+
+// Gemiddelde van 16 metingen, want één meting van de ESP32 schommelt
+void leesMq2() {
+  long rawSom = 0, mvSom = 0;
+  for (int i = 0; i < 16; i++) {
+    rawSom += analogRead(MQ2_AO_PIN);
+    mvSom  += analogReadMilliVolts(MQ2_AO_PIN);
+  }
+  mq2Raw = rawSom / 16;
+  mq2AdcSpanning = mvSom / 16.0f / 1000.0f;
+  mq2SensorSpanning = mq2AdcSpanning * ((MQ2_R1 + MQ2_R2) / MQ2_R2);
+  updateMq2();
 }
 
 void readCo2ForAlarm() {
@@ -311,11 +357,6 @@ void readSensors() {
     if (c > 0) updateCo2(c);
     else       co2Available = false;
   }
-
-  mq2Raw = analogRead(MQ2_AO_PIN);
-  mq2AdcSpanning = analogReadMilliVolts(MQ2_AO_PIN) / 1000.0f;
-  mq2SensorSpanning = mq2AdcSpanning * ((MQ2_R1 + MQ2_R2) / MQ2_R2);
-  updateMq2();
 }
 
 const char* alarmReden() {
@@ -326,30 +367,29 @@ const char* alarmReden() {
   return "";
 }
 
-void setMelderAan(bool aan) {
-  if (aan == melderAan) return;
-  melderAan = aan;
-  Serial.println(aan ? ">>> [SERVER] Melder ingeschakeld via dashboard." : ">>> [SERVER] Melder uitgeschakeld via dashboard.");
-  if (!aan) {
-    manualAlarm = false;
-    snoozeActive = false;
-    localMusic = false;
-    dfPlayer.pause(); 
-  }
-}
-
 String statusFields(const char* status, bool alarm, bool gedempt) {
   String s = ",\"melder_id\":" + String(melder_id);
   s += ",\"batterij\":100";
   s += ",\"alarm\":" + String(alarm ? "true" : "false");
   s += ",\"gedempt\":" + String(gedempt ? "true" : "false");
   s += ",\"reden\":\"" + String(alarm ? alarmReden() : "") + "\"";
-  s += ",\"melder_aan\":" + String(melderAan ? "true" : "false");
+  if (liedjeVan > 0) s += ",\"liedje_van\":" + String(liedjeVan) + ",\"liedje_naar\":" + String(liedjeNaar);
   s += ",\"status\":\"" + String(status) + "\"";
   return s;
 }
 
-bool postJson(const String& body) {
+// Leest een getal uit het antwoord van de server; ontbreekt het, dan krijg je 'anders' terug
+float jsonGetal(const String& antwoord, const char* veld, float anders) {
+  String zoek = "\"" + String(veld) + "\":";
+  int positie = antwoord.indexOf(zoek);
+  if (positie < 0) return anders;
+  int begin = positie + zoek.length();
+  int einde = antwoord.indexOf(',', begin);
+  if (einde < 0) einde = antwoord.indexOf('}', begin);
+  return antwoord.substring(begin, einde).toFloat();
+}
+
+bool postJson(const String& body, int wachttijdMs = 3000) {
   if (WiFi.status() != WL_CONNECTED) {
     internetVerbonden = false;
     return false;
@@ -357,7 +397,7 @@ bool postJson(const String& body) {
 
   HTTPClient http;
   http.setConnectTimeout(3000);
-  http.setTimeout(3000);
+  http.setTimeout(wachttijdMs);
 
   if (!http.begin(secureClient, serverUrl)) {
     internetVerbonden = false;
@@ -365,6 +405,7 @@ bool postJson(const String& body) {
   }
 
   http.addHeader("Content-Type", "application/json");
+  http.addHeader("X-Melder-Sleutel", sleutel);
   int code = http.POST(body);
   bool ok = false;
 
@@ -377,9 +418,8 @@ bool postJson(const String& body) {
     ok = true;
     lastPing = millis();
 
-    if (response.indexOf("\"melder\":false") != -1)      setMelderAan(false);
-    else if (response.indexOf("\"melder\":true") != -1)  setMelderAan(true);
-    
+    serverVersie = (int)jsonGetal(response, "versie", 0);
+
     if (response.indexOf("\"muziek\":true") != -1) {
       if (!remoteMusic) {
         remoteMusic = true;
@@ -392,99 +432,48 @@ bool postJson(const String& body) {
         remoteMusic = false;
         remoteGeannuleerd = false;
         musicStarted = false;
+        vorigGekozenLiedje = -1;     // bij opnieuw starten het gekozen liedje spelen, geen willekeurig
         if (!alarmAan && !localMusic) dfPlayer.pause();
       }
     }
 
-    // Gekozen liedje uitlezen
-    const String liedjeKey = "\"gekozen_liedje\":";
-    int liedjePos = response.indexOf(liedjeKey);
+    // Gekozen liedje. De server kent nu ook ons 'volgend liedje', of iemand koos intussen een ander
+    gekozenLiedje = (int)jsonGetal(response, "gekozen_liedje", gekozenLiedje);
+    liedjeVan = 0;
 
-    if (liedjePos >= 0) {
-      int begin = liedjePos + liedjeKey.length();
-      int einde = response.indexOf(',', begin);
-      if (einde < 0) einde = response.indexOf('}', begin);
-      gekozenLiedje = response.substring(begin, einde).toInt();
+    // Volume (tijdens een alarm blijft het alarmvolume staan)
+    huidigVolume = constrain((int)jsonGetal(response, "volume", huidigVolume), 0, 30);
+    if (huidigVolume != vorigVolume && !alarmAan) {
+      dfPlayer.volume(huidigVolume);
+      vorigVolume = huidigVolume;
+      Serial.print(">>> [MP3] Volume aangepast via dashboard: ");
+      Serial.println(huidigVolume);
     }
 
-    // Volume uitlezen
-    const String volKey = "\"volume\":";
-    int volPos = response.indexOf(volKey);
+    // Alarmgrenzen en verzendinterval (ingesteld via admin). Alleen bewaren als er iets verandert.
+    int   nieuweCo2 = (int)jsonGetal(response, "co2_drempel", co2AlarmThreshold);
+    float nieuweMq2 = jsonGetal(response, "mq2_drempel", mq2AlarmThreshold);
+    long  seconden  = (long)jsonGetal(response, "verzend_interval", verzendIntervalMs / 1000);
 
-    if (volPos >= 0) {
-      int begin = volPos + volKey.length();
-      int einde = response.indexOf(',', begin);
-      if (einde < 0) einde = response.indexOf('}', begin);
-      huidigVolume = response.substring(begin, einde).toInt();
-
-      if (huidigVolume != vorigVolume && !alarmAan) {   // tijdens een alarm blijft het volume maximaal
-        if (huidigVolume >= 0 && huidigVolume <= 30) {
-          dfPlayer.volume(huidigVolume);
-          vorigVolume = huidigVolume;
-          Serial.print(">>> [MP3] Volume aangepast via dashboard: ");
-          Serial.println(huidigVolume);
-        }
-      }
+    preferences.begin("brandmelder", false);
+    if (nieuweCo2 >= 1 && nieuweCo2 <= 5000 && nieuweCo2 != co2AlarmThreshold) {
+      co2AlarmThreshold = nieuweCo2;
+      preferences.putInt("co2threshold", co2AlarmThreshold);
     }
-
-    // CO2-drempel uitlezen
-    const String sleutel = "\"co2_drempel\":";
-    int positie = response.indexOf(sleutel);
-
-    if (positie >= 0) {
-      int begin = positie + sleutel.length();
-      int einde = response.indexOf(',', begin);
-      if (einde < 0) einde = response.indexOf('}', begin);
-      int nieuweDrempel = response.substring(begin, einde).toInt();
-
-      if (nieuweDrempel >= 1 && nieuweDrempel <= 5000) {
-        if (nieuweDrempel != co2AlarmThreshold) {
-          co2AlarmThreshold = nieuweDrempel;
-          preferences.begin("brandmelder", false);
-          preferences.putInt("co2threshold", co2AlarmThreshold);
-          preferences.end();
-        }
-      }
+    if (nieuweMq2 >= 0.05f && nieuweMq2 <= 5.0f && fabsf(nieuweMq2 - mq2AlarmThreshold) > 0.001f) {
+      mq2AlarmThreshold = nieuweMq2;
+      preferences.putFloat("mq2threshold", mq2AlarmThreshold);
     }
-
-    // MQ-2 drempel uitlezen (in V, ingesteld via admin)
-    const String mq2Key = "\"mq2_drempel\":";
-    int mq2Pos = response.indexOf(mq2Key);
-
-    if (mq2Pos >= 0) {
-      int begin = mq2Pos + mq2Key.length();
-      int einde = response.indexOf(',', begin);
-      if (einde < 0) einde = response.indexOf('}', begin);
-      float nieuweMq2 = response.substring(begin, einde).toFloat();
-
-      if (nieuweMq2 > 0.05f && nieuweMq2 <= 5.0f && fabsf(nieuweMq2 - mq2AlarmThreshold) > 0.001f) {
-        mq2AlarmThreshold = nieuweMq2;
-        preferences.begin("brandmelder", false);
-        preferences.putFloat("mq2threshold", mq2AlarmThreshold);
-        preferences.end();
-      }
+    if (seconden >= 10 && seconden <= 3600 && (unsigned long)seconden * 1000UL != verzendIntervalMs) {
+      stelVerzendIntervalIn((unsigned long)seconden * 1000UL);
+      sampleCount = 0;   // een halve reeks met het oude ritme niet meer gebruiken
+      tickCount = 0;
+      preferences.putULong("verzendint", verzendIntervalMs);
     }
-    
-    // Verzendinterval uitlezen (in seconden, ingesteld via admin)
-    const String intervalSleutel = "\"verzend_interval\":";
-    int intervalPositie = response.indexOf(intervalSleutel);
-
-    if (intervalPositie >= 0) {
-      int begin = intervalPositie + intervalSleutel.length();
-      int einde = response.indexOf(',', begin);
-      if (einde < 0) einde = response.indexOf('}', begin);
-      long seconden = response.substring(begin, einde).toInt();
-
-      if (seconden >= 10 && seconden <= 3600) {
-        unsigned long nieuwMs = (unsigned long)seconden * 1000UL;
-        if (nieuwMs != verzendIntervalMs) {
-          stelVerzendIntervalIn(nieuwMs);
-          preferences.begin("brandmelder", false);
-          preferences.putULong("verzendint", nieuwMs);
-          preferences.end();
-        }
-      }
-    }
+    preferences.end();
+  } else if (code == 403) {
+    internetVerbonden = true;
+    Serial.println(">>> [SERVER] Geweigerd: de sleutel klopt niet. Laat op de pagina QR-codes een nieuwe sleutel toe.");
   } else {
     internetVerbonden = false;
   }
@@ -497,24 +486,71 @@ bool sendPing(const char* status) {
   return postJson(body);
 }
 
-void sendMeasurements(float temp, float hum, int co2, int mq2RawVal, float mq2VoltVal, bool alarm, bool gedempt, int aantalMetingen) {
-  if (!onlineModus) return;
-  if (!(temp > -20 && temp < 80 && co2 > 300)) return;
+// De gewone velden van één meting, zonder haakjes
+String meetVelden(float temp, float hum, int co2, int mq2RawVal, float mq2VoltVal) {
+  String s = "\"temperatuur\":" + String(temp, 2) + ",\"co2\":" + String(co2);
+  if (hum >= 0.0f && hum <= 100.0f) s += ",\"luchtvochtigheid\":" + String(hum, 1);
+  s += ",\"mq2_raw\":" + String(mq2RawVal);
+  s += ",\"mq2_spanning\":" + String(mq2VoltVal, 3);
+  return s;
+}
+
+bool metingGeldig(float temp, int co2) {
+  return temp > -20 && temp < 80 && co2 > 300;
+}
+
+// Geeft true als de server de meting ontvangen heeft
+bool sendMeasurements(float temp, float hum, int co2, int mq2RawVal, float mq2VoltVal, bool alarm, bool gedempt, int aantalMetingen) {
+  if (!onlineModus || !metingGeldig(temp, co2)) return false;
 
   Serial.println("\n>>> [SERVER] Bezig met versturen van meting...");
-  String body = "{\"temperatuur\":" + String(temp, 2) + ",\"co2\":" + String(co2);
-  if (hum >= 0.0f && hum <= 100.0f) {
-    body += ",\"luchtvochtigheid\":" + String(hum, 1);
-  }
-  body += ",\"mq2_raw\":" + String(mq2RawVal);
-  body += ",\"mq2_spanning\":" + String(mq2VoltVal, 3);
+  String body = "{" + meetVelden(temp, hum, co2, mq2RawVal, mq2VoltVal);
   body += statusFields("online", alarm, gedempt);
   body += ",\"metingen\":" + String(aantalMetingen) + "}";
 
-  if (postJson(body)) {
-    Serial.println(">>> [SERVER] Meting succesvol verzonden!");
-  }
+  bool ok = postJson(body);
+  Serial.println(ok ? ">>> [SERVER] Meting succesvol verzonden!" : ">>> [SERVER] Versturen mislukt.");
   Serial.println("--------------------------------------------------");
+  return ok;
+}
+
+// Meting onthouden om ze later alsnog te versturen
+void bewaarVoorLater(float temp, float hum, int co2, int mq2RawVal, float mq2VoltVal, bool alarm, bool gedempt) {
+  if (bufferAantal == MAX_BUFFER) {          // vol: de oudste valt weg
+    bufferStart = (bufferStart + 1) % MAX_BUFFER;
+    bufferAantal--;
+  }
+  OudeMeting& m = buffer[(bufferStart + bufferAantal) % MAX_BUFFER];
+  m.tijd = millis();
+  m.temp = temp;  m.hum = hum;  m.co2 = co2;
+  m.mq2Raw = mq2RawVal;  m.mq2Volt = mq2VoltVal;
+  m.alarm = alarm;  m.gedempt = gedempt;
+  bufferAantal++;
+  Serial.print(">>> [BUFFER] Meting bewaard voor later. Aantal: ");
+  Serial.println(bufferAantal);
+}
+
+// Stuurt de oudste bewaarde metingen na, met erbij hoeveel seconden geleden ze gemeten zijn
+void stuurBufferNa() {
+  int aantal = min(bufferAantal, PER_PAKKET);
+  String body;
+  body.reserve(aantal * 140 + 300);
+  body = "{\"ping\":true" + statusFields("online", vorigeAlarmSituatie, vorigeAlarmSituatie && snoozeActive) + ",\"oud\":[";
+  for (int i = 0; i < aantal; i++) {
+    const OudeMeting& m = buffer[(bufferStart + i) % MAX_BUFFER];
+    if (i > 0) body += ",";
+    body += "{\"leeftijd\":" + String((millis() - m.tijd) / 1000UL + 1) + ",";
+    body += meetVelden(m.temp, m.hum, m.co2, m.mq2Raw, m.mq2Volt);
+    body += ",\"alarm\":" + String(m.alarm ? "true" : "false");
+    body += ",\"gedempt\":" + String(m.gedempt ? "true" : "false") + "}";
+  }
+  body += "]}";
+  if (postJson(body, 8000)) {   // de server heeft voor een pakket meer tijd nodig
+    bufferStart = (bufferStart + aantal) % MAX_BUFFER;
+    bufferAantal -= aantal;
+    Serial.print(">>> [BUFFER] Nagestuurd. Nog over: ");
+    Serial.println(bufferAantal);
+  }
 }
 
 void uploadAverage() {
@@ -544,7 +580,10 @@ void uploadAverage() {
     float mq2VoltAvg = mq2VoltSum / sampleCount;
     bool  situatie = vorigeAlarmSituatie;
 
-    sendMeasurements(tAvg, hAvg, cAvg, mq2RawAvg, mq2VoltAvg, situatie, snoozeActive, sampleCount);
+    if (!sendMeasurements(tAvg, hAvg, cAvg, mq2RawAvg, mq2VoltAvg, situatie, situatie && snoozeActive, sampleCount)
+        && metingGeldig(tAvg, cAvg)) {
+      bewaarVoorLater(tAvg, hAvg, cAvg, mq2RawAvg, mq2VoltAvg, situatie, situatie && snoozeActive);
+    }
   }
   sampleCount = 0;
   tickCount = 0;
@@ -578,6 +617,7 @@ bool leesKnop(Knop& k, unsigned long now) {
 // Knop 1 + 2: wifi aan/uit
 void wifiWissel() {
   onlineModus = !onlineModus;
+  if (wm.getConfigPortalActive()) wm.stopConfigPortal();
   if (!onlineModus) {
     Serial.println(">>> [KNOP 1+2] LOKALE MODUS (WiFi uit).");
     if (WiFi.status() == WL_CONNECTED) sendPing("lokaal");   // dashboard laten weten
@@ -595,11 +635,11 @@ void wifiWissel() {
   }
 }
 
-// Knop 1 alleen: annuleren. Alarm 10 s stil en alle muziek stoppen.
+// Knop 1 alleen: annuleren. Alarm 5 min stil en alle muziek stoppen.
 void knop1Annuleer() {
   Serial.println(">>> [KNOP 1] Annuleren.");
   if (alarmAan) {
-    snoozeActive = true;            // alarm blijft 10 s uit, komt daarna terug als de waarde nog te hoog is
+    snoozeActive = true;            // alarm blijft 5 min uit, komt daarna terug als de waarde nog te hoog is
     snoozeStart = millis();
   }
   localMusic = false;
@@ -616,6 +656,29 @@ void knop2Muziek() {
   Serial.println(">>> [KNOP 2] Willekeurig liedje (geen alarm).");
   localMusic = true;
   playRandomSong();
+}
+
+// Leest de sleutel uit het flashgeheugen, of maakt er bij de eerste start één.
+// Na het starten van de wifi, want dan zijn de toevalsgetallen van de ESP32 echt willekeurig.
+void laadSleutel() {
+  preferences.begin("brandmelder", false);
+  String bewaard = preferences.getString("sleutel", "");
+  if (bewaard.length() != 32) {
+    uint8_t toeval[16];
+    esp_fill_random(toeval, sizeof(toeval));
+    for (int i = 0; i < 16; i++) sprintf(sleutel + 2 * i, "%02x", toeval[i]);
+    preferences.putString("sleutel", sleutel);
+  } else {
+    strlcpy(sleutel, bewaard.c_str(), sizeof(sleutel));
+  }
+  preferences.end();
+}
+
+// Herstart de melder als de code langer dan watchdogMs vastloopt
+void startWatchdog() {
+  esp_task_wdt_config_t instelling = { .timeout_ms = watchdogMs, .idle_core_mask = 0, .trigger_panic = true };
+  if (esp_task_wdt_reconfigure(&instelling) != ESP_OK) esp_task_wdt_init(&instelling);
+  enableLoopWDT();
 }
 
 void setup() {
@@ -643,7 +706,7 @@ void setup() {
     co2AlarmThreshold = opgeslagenDrempel;
   }
 
-  if (opgeslagenMq2 > 0.05f && opgeslagenMq2 <= 5.0f) {
+  if (opgeslagenMq2 >= 0.05f && opgeslagenMq2 <= 5.0f) {
     mq2AlarmThreshold = opgeslagenMq2;
   }
 
@@ -679,18 +742,19 @@ void setup() {
 
   attachInterrupt(digitalPinToInterrupt(ENS_INT_PIN), handleEnsInterrupt, FALLING);
 
-  WiFiManager wm;
-  wm.setConnectTimeout(20);          
-  wm.setConfigPortalTimeout(120);    
-  if (!wm.autoConnect("ESP32_Brandmelder", "12345678")) {
-    onlineModus = false;
-  } else {
-    internetVerbonden = true;
-  }
+  // Geen wifi? Dan zet de melder 2 minuten zijn eigen netwerk op, maar hij blijft intussen meten en alarm geven.
+  // Daarna blijft hij elke 10 s proberen, bijvoorbeeld tot de router na een stroompanne weer opgestart is.
+  wm.setConnectTimeout(20);
+  wm.setConfigPortalTimeout(120);
+  wm.setConfigPortalBlocking(false);
+  internetVerbonden = wm.autoConnect(PORTAAL_NAAM, PORTAAL_WACHTWOORD);
 
+  laadSleutel();
   secureClient.setCACert(rootCertificaten);
+  secureClient.setHandshakeTimeout(8);   // seconden; standaard is dat 2 minuten
   previousSensorMillis = millis();
-  if (onlineModus && internetVerbonden) sendPing("online");
+  if (internetVerbonden) sendPing("online");
+  startWatchdog();
 }
 
 void loop() {
@@ -722,8 +786,13 @@ void loop() {
   }
 
   if (snoozeActive && millis() - snoozeStart >= snoozeMs) {
-        snoozeActive = false;
+    snoozeActive = false;
     Serial.println(">>> [ALARM] Snooze voorbij.");
+  }
+
+  if (now - previousMq2Millis >= mq2IntervalMs) {
+    previousMq2Millis = now;
+    leesMq2();
   }
 
   if (now - previousSensorMillis >= sensorIntervalMs) {
@@ -742,8 +811,8 @@ void loop() {
 
   // --- ALARMSITUATIE BEPALEN ---
   bool overDrempel = co2Hoog || tempHoog || mq2Hoog;
-    if (!overDrempel) snoozeActive = false;   // lucht is weer goed: bij een nieuw gevaar meteen alarm
-  bool nieuwAlarmAan = melderAan && overDrempel && !snoozeActive;   // alarmmuziek: je hoort het meteen
+  if (!overDrempel) snoozeActive = false;   // lucht is weer goed: bij een nieuw gevaar meteen alarm
+  bool nieuwAlarmAan = overDrempel && !snoozeActive;   // alarmmuziek: je hoort het meteen
 
   // Nieuwe alarmperiode: vanaf nu 60 s om te annuleren met knop 1
   if (nieuwAlarmAan && !alarmAan) {
@@ -756,7 +825,7 @@ void loop() {
     alarmGemeld = true;
     Serial.println(">>> [ALARM] Niet geannuleerd: alarm wordt naar de website gestuurd.");
   }
-  if (!melderAan || !overDrempel) alarmGemeld = false;   // alarm voorbij
+  if (!overDrempel) alarmGemeld = false;   // alarm voorbij
   bool alarmSituatie = alarmGemeld;                      // dit gaat naar de website
 
   // Alarm net afgelopen of geannuleerd: alarmmuziek stoppen, daarna mag dashboard-muziek weer
@@ -811,6 +880,13 @@ void loop() {
         int volgend = (laatsteLiedje % totaalAantalLiedjes) + 1;   // na het laatste liedje weer bij 1 beginnen
         dfPlayer.play(volgend);
         laatsteLiedje = volgend;
+        if (serverVersie >= 2) {   // ook het dashboard toont dan het nieuwe liedje
+          if (liedjeVan == 0) liedjeVan = gekozenLiedje;
+          liedjeNaar = volgend;
+          gekozenLiedje = volgend;
+          vorigGekozenLiedje = volgend;
+          lastPing = now - pingIntervalMs;
+        }
         lastSongStart = now;
         Serial.print(">>> [MP3] Volgend liedje: ");
         Serial.println(volgend);
@@ -855,24 +931,35 @@ void loop() {
   }
 
   if (tickCount >= samplesPerUpload) {
-    if (onlineModus) uploadAverage();
-    else { sampleCount = 0; tickCount = 0; }
+    uploadAverage();   // zonder wifi gaat het gemiddelde naar de buffer
+  }
+
+  // Bewaarde metingen nasturen, maar nooit tijdens een alarm
+  static unsigned long lastNastuur = 0;
+  if (bufferAantal > 0 && serverVersie >= 2 && !alarmAan && onlineModus && WiFi.status() == WL_CONNECTED
+      && now - lastNastuur >= nastuurIntervalMs) {
+    lastNastuur = now;
+    stuurBufferNa();
   }
 
   static unsigned long lastReconnect = 0;
-  if (onlineModus && WiFi.status() != WL_CONNECTED && now - lastReconnect >= 10000) {
+  if (wm.getConfigPortalActive()) {
+    wm.process();
+    lastReconnect = now;
+  }
+  else if (onlineModus && WiFi.status() != WL_CONNECTED && now - lastReconnect >= 10000) {
     lastReconnect = now;
     WiFi.mode(WIFI_STA);
     WiFi.begin();   
   }
 
-  if (onlineModus && WiFi.status() == WL_CONNECTED && now - lastPing >= pingIntervalMs) {
-    lastPing = now;   
+  if (onlineModus && WiFi.status() == WL_CONNECTED && millis() - lastPing >= pingIntervalMs) {   // millis(): lastPing kan net na "now" gezet zijn
+    lastPing = millis();
     sendPing("online");
   }
 
-    digitalWrite(LED_BLAUW_PIN, (melderAan && !alarmAan) ? HIGH : LOW);   // uit tijdens een alarm
-    digitalWrite(LED_ROOD_PIN, alarmAan ? HIGH : LOW);   // rood = alarm
+  digitalWrite(LED_BLAUW_PIN, !alarmAan ? HIGH : LOW);   // uit tijdens een alarm
+  digitalWrite(LED_ROOD_PIN, alarmAan ? HIGH : LOW);   // rood = alarm
 
   if (onlineModus) {
     internetVerbonden = (WiFi.status() == WL_CONNECTED);

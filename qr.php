@@ -10,6 +10,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && csrfKlopt()) {
     $melder = trim((string)($_POST['melder_id'] ?? ''));
     if (!preg_match('/^[A-Za-z0-9_-]{1,30}$/', $melder)) {
         $fout = 'Ongeldig melder-ID. Gebruik enkel letters, cijfers, - en _.';
+    } elseif (($_POST['actie'] ?? '') === 'sleutel_open') {
+        // De eerste sleutel die binnen 15 minuten binnenkomt, wordt de sleutel van deze melder (zie api.php)
+        $pdo->prepare("INSERT INTO melder_sleutel (melder_id, toegelaten_tot) VALUES (?, now() + interval '15 minutes')
+                       ON CONFLICT (melder_id) DO UPDATE SET toegelaten_tot = EXCLUDED.toegelaten_tot")->execute([$melder]);
+        header('Location: qr.php');
+        exit;
+    } elseif (($_POST['actie'] ?? '') === 'sleutel_wis') {
+        $pdo->prepare("DELETE FROM melder_sleutel WHERE melder_id = ?")->execute([$melder]);
+        header('Location: qr.php');
+        exit;
     } else {
         // "vernieuw" maakt de oude sticker ongeldig; "maak" laat een bestaande code staan
         $conflict = ($_POST['actie'] ?? '') === 'vernieuw'
@@ -22,7 +32,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && csrfKlopt()) {
     }
 }
 
-$codes = $pdo->query("SELECT melder_id, code FROM melder_koppel ORDER BY melder_id")->fetchAll(PDO::FETCH_ASSOC);
+$codes = $pdo->query("SELECT k.melder_id, k.code, CASE WHEN s.toegelaten_tot > now() THEN 'open' WHEN s.sleutel_hash IS NOT NULL THEN 'ja' ELSE 'nee' END AS sleutel,
+                             to_char(s.toegelaten_tot AT TIME ZONE 'Europe/Brussels', 'HH24:MI') AS open_tot
+                      FROM melder_koppel k LEFT JOIN melder_sleutel s USING (melder_id) ORDER BY k.melder_id")->fetchAll(PDO::FETCH_ASSOC);
 
 // Adres van de website (op Render altijd https; APP_URL kan dit overschrijven)
 $host  = $_SERVER['HTTP_HOST'] ?? 'brand-melder.onrender.com';
@@ -50,6 +62,9 @@ $basis = rtrim(getenv('APP_URL') ?: ($lokaal ? 'http' : 'https') . '://' . $host
         }
         .kies-rij { display: flex; align-items: center; justify-content: center; gap: 8px; margin-bottom: 8px; cursor: pointer; }
         .kies-rij input { width: 18px; height: 18px; }
+        .sleutel { margin-top: 14px; padding-top: 12px; border-top: 1px solid #d9d9d4; max-width: 230px; }
+        .sleutel p { margin: 0 0 8px; font-size: 15px; }
+        .sleutel .ctrl-btn + .ctrl-btn { margin-top: 8px; }
         @media screen {
             .qr-kaart:has(.kies:not(:checked)) { opacity: .5; }
         }
@@ -107,6 +122,21 @@ $basis = rtrim(getenv('APP_URL') ?: ($lokaal ? 'http' : 'https') . '://' . $host
                         <input type="hidden" name="csrf" value="<?php echo csrfToken(); ?>">
                         <input type="hidden" name="melder_id" value="<?php echo htmlspecialchars($c['melder_id']); ?>">
                         <button type="submit" name="actie" value="vernieuw" class="ctrl-btn danger wide">Nieuwe code</button>
+                    </form>
+                    <form method="post" class="niet-printen sleutel">
+                        <input type="hidden" name="csrf" value="<?php echo csrfToken(); ?>">
+                        <input type="hidden" name="melder_id" value="<?php echo htmlspecialchars($c['melder_id']); ?>">
+                        <?php if ($c['sleutel'] === 'open') { ?>
+                        <p>Wacht tot <?php echo $c['open_tot']; ?> op de sleutel van de melder. Herlaad daarna deze pagina.</p>
+                        <?php } elseif ($c['sleutel'] === 'ja') { ?>
+                        <p>Beveiligd met een sleutel</p>
+                        <button type="submit" name="actie" value="sleutel_wis" class="ctrl-btn wide" onclick="return confirm('Sleutel verwijderen? Daarna aanvaardt de website ook berichten zonder sleutel.')">Sleutel verwijderen</button>
+                        <?php } else { ?>
+                        <p>Nog geen sleutel</p>
+                        <?php } ?>
+                        <?php if ($c['sleutel'] !== 'open') { ?>
+                        <button type="submit" name="actie" value="sleutel_open" class="ctrl-btn wide" onclick="return confirm('Heeft deze melder de nieuwe ESP-code al? Daarna aanvaardt de website alleen nog berichten met zijn sleutel.')">Nieuwe sleutel toelaten</button>
+                        <?php } ?>
                     </form>
                 </section>
                 <?php } ?>

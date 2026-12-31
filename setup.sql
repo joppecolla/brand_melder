@@ -45,7 +45,7 @@ CREATE TABLE IF NOT EXISTS meldingen (
     created_at timestamptz NOT NULL DEFAULT now()
 );
 
--- De tabellen gebruikers, login_pogingen, melder_koppel, melder_namen, melder_bediening
+-- De tabellen gebruikers, login_pogingen, melder_koppel, melder_sleutel, melder_namen, melder_bediening
 -- en melder_toestand maakt de website zelf aan bij het eerste gebruik.
 
 -- Admin maken: registreer eerst een account op de website, voer daarna dit uit met jouw e-mailadres:
