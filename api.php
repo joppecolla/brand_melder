@@ -82,7 +82,87 @@ function ontvangersVoorMelder(PDO $pdo, ?string $melderId): array {
     return array_values(array_unique($adressen));
 }
 
-function stuurAlarmMail(string $onderwerp, string $bericht, array $ontvangers): void {
+// Alarmmail: eerst wat er aan de hand is en wat je moet doen, helemaal onderaan reclame.
+// Mailprogramma's kennen weinig CSS, daarom staat de opmaak in tabellen en in de tags zelf.
+function alarmMailHtml(string $melder, string $reden, string $tijd): string {
+    $site   = rtrim(getenv('APP_URL') ?: 'https://brand-melder.onrender.com', '/');
+    $melder = htmlspecialchars($melder);
+    $reden  = htmlspecialchars($reden);
+    $site   = htmlspecialchars($site);
+    $rij    = 'padding:9px 0;border-top:1px solid #d9d9d4;font-size:16px;';
+
+    return <<<HTML
+<!DOCTYPE html>
+<html lang="nl">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>Alarm bij $melder</title></head>
+<body style="margin:0;padding:0;background:#f4f4f1;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f4f1;"><tr><td align="center" style="padding:20px 10px;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background:#ffffff;font-family:Barlow,'Segoe UI',Arial,sans-serif;color:#1c1c1c;line-height:1.5;">
+
+    <tr><td style="padding:16px 24px;border-bottom:2px solid #1c1c1c;">
+        <table role="presentation" cellpadding="0" cellspacing="0"><tr>
+            <td style="padding-right:12px;"><img src="$site/logo.png" width="44" height="44" alt="" style="display:block;border:0;"></td>
+            <td style="font-size:21px;font-weight:bold;"><span style="color:#d6001c;">J&amp;J</span> Brandmelders</td>
+        </tr></table>
+    </td></tr>
+
+    <tr><td style="padding:20px 24px;background:#d6001c;color:#ffffff;">
+        <div style="font-size:25px;font-weight:bold;line-height:1.25;">Alarm bij $melder</div>
+        <div style="font-size:17px;padding-top:4px;">$reden</div>
+    </td></tr>
+
+    <tr><td style="padding:22px 24px 4px;">
+        <div style="font-size:19px;font-weight:bold;padding-bottom:8px;">Vuur of rook?</div>
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+            <tr><td width="30" valign="top" style="{$rij}color:#d6001c;font-weight:bold;">1</td><td style="$rij">Waarschuw iedereen en ga meteen naar buiten.</td></tr>
+            <tr><td width="30" valign="top" style="{$rij}color:#d6001c;font-weight:bold;">2</td><td style="$rij">Doe deuren achter je dicht en neem de trap, niet de lift.</td></tr>
+            <tr><td width="30" valign="top" style="{$rij}color:#d6001c;font-weight:bold;">3</td><td style="$rij">Bel buiten <a href="tel:112" style="color:#d6001c;font-weight:bold;">112</a> en geef het adres door.</td></tr>
+            <tr><td width="30" valign="top" style="{$rij}color:#d6001c;font-weight:bold;">4</td><td style="$rij">Ga niet terug naar binnen.</td></tr>
+        </table>
+    </td></tr>
+
+    <tr><td style="padding:18px 24px 4px;">
+        <div style="font-size:19px;font-weight:bold;padding-bottom:4px;">Niet thuis?</div>
+        <div style="font-size:16px;">Bel iemand die thuis is of een buur. Kun je niemand bereiken en vermoed je brand, bel dan 112.</div>
+    </td></tr>
+
+    <tr><td style="padding:18px 24px 4px;">
+        <div style="font-size:19px;font-weight:bold;padding-bottom:4px;">Geen vuur of rook te zien?</div>
+        <div style="font-size:16px;">Zet ramen en deuren open en zoek de oorzaak, bijvoorbeeld aangebrand eten. Ruik je gas, gebruik dan geen schakelaars of vuur en ga naar buiten.</div>
+    </td></tr>
+
+    <tr><td style="padding:20px 24px 26px;">
+        <div style="font-size:15px;color:#55554f;padding-bottom:14px;">Gemeten op $tijd</div>
+        <a href="$site/dashBoard.php" style="display:inline-block;padding:11px 20px;background:#1c1c1c;color:#ffffff;font-size:16px;font-weight:bold;text-decoration:none;border-radius:3px;">Bekijk het dashboard</a>
+    </td></tr>
+
+    <tr><td style="padding:20px 24px;background:#f4f4f1;border-top:1px solid #d9d9d4;">
+        <div style="font-size:13px;color:#55554f;">Reclame</div>
+        <div style="font-size:18px;font-weight:bold;padding:2px 0 4px;">Nog een kamer zonder Brand-Melder?</div>
+        <div style="font-size:15px;">Onze Brand-Melder meet rook, gas, temperatuur, luchtvochtigheid en CO₂, en speelt muziek in plaats van te piepen. Je volgt al je melders op één dashboard, op kot en thuis.</div>
+        <div style="font-size:15px;padding-top:8px;"><a href="$site/" style="color:#d6001c;font-weight:bold;">Ontdek de Brand-Melder</a></div>
+    </td></tr>
+
+    <tr><td style="padding:14px 24px;border-top:2px solid #1c1c1c;font-size:13px;color:#55554f;">
+        J&amp;J Brandmelders, schoolproject IoT Technologie. Je krijgt deze mail omdat $melder aan je account gekoppeld is.
+    </td></tr>
+
+</table>
+</td></tr></table>
+</body>
+</html>
+HTML;
+}
+
+// Dezelfde boodschap zonder opmaak, voor mailprogramma's die geen HTML tonen
+function alarmMailTekst(string $melder, string $reden, string $tijd): string {
+    return "ALARM BIJ $melder\n$reden\nGemeten op $tijd\n\n"
+         . "Vuur of rook? Waarschuw iedereen, ga meteen naar buiten, doe deuren achter je dicht en bel 112. Ga niet terug naar binnen.\n\n"
+         . "Niet thuis? Bel iemand die thuis is of een buur. Kun je niemand bereiken en vermoed je brand, bel dan 112.\n\n"
+         . "J&J Brandmelders";
+}
+
+function stuurAlarmMail(string $melder, string $reden, array $ontvangers): void {
     $apiKey = getenv('BREVO_API_KEY');
     $senderEmail = getenv('BREVO_SENDER_EMAIL') ?: 'joppe.colla@gmail.com';
 
@@ -96,60 +176,16 @@ function stuurAlarmMail(string $onderwerp, string $bericht, array $ontvangers): 
 
     if (!$apiKey || empty($toList)) return;
 
-    $htmlInhoud = '
-    <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; border: 1px solid #ddd; border-radius: 8px; overflow: hidden;">
-        <!-- Header -->
-        <div style="background-color: #cc0000; color: white; padding: 20px; text-align: center;">
-            <h2 style="margin: 0; font-size: 22px;">🚨 Waarschuwing Brand-Melder</h2>
-        </div>
-
-        <!-- Inhoud Bericht -->
-        <div style="padding: 20px; background-color: #fff5f5;">
-            <p style="font-size: 16px; color: #333; line-height: 1.5;">' . nl2br(htmlspecialchars($bericht)) . '</p>
-        </div>
-
-        <!-- Wat te doen in geval van nood (Stappenplan) -->
-        <div style="background-color: #e8f4fd; border-left: 5px solid #007bff; padding: 15px 20px; margin: 20px;">
-            <p style="margin: 0 0 10px 0; font-weight: bold; color: #004085; font-size: 15px;">🛡️ Wat te doen in geval van nood?</p>
-            <ol style="margin: 0; padding-left: 20px; color: #004085; font-size: 14px; line-height: 1.6;">
-                <li><strong>Blijf kalm</strong> en raak niet in paniek.</li>
-                <li><strong>Controleer de ruimte</strong> op rook, vuur of extreme warmte.</li>
-                <li><strong>Ventileer direct:</strong> open ramen en deuren als het om een hoge CO₂-waarde gaat.</li>
-                <li><strong>Verlaat bij twijfel of rook direct het pand</strong> via de veiligste uitgang.</li>
-                <li>Breng jezelf en anderen in veiligheid.</li>
-            </ol>
-        </div>
-
-        <!-- Noodnummer Blok -->
-        <div style="background-color: #fff3cd; border-left: 5px solid #ffc107; padding: 15px 20px; margin: 0 20px 20px 20px;">
-            <p style="margin: 0; font-weight: bold; color: #856404; font-size: 15px;">📞 Hulpdiensten bereiken?</p>
-            <p style="margin: 5px 0 0 0; color: #856404; font-size: 14px;">
-                Zie je daadwerkelijk vuur, rook of vertrouw je het niet? Bel onmiddellijk de brandweer op <strong>112</strong> (noodnummer).
-            </p>
-        </div>
-
-        <!-- Reclame / Promotie Blok (Zonder knop) -->
-        <div style="background-color: #f8f9fa; border-top: 1px solid #eee; padding: 20px; text-align: center;">
-            <h3 style="color: #333; margin-top: 0; font-size: 18px;">💡 Slimme beveiliging met de Brand-Melder</h3>
-            <p style="color: #666; font-size: 14px; line-height: 1.4; max-width: 450px; margin: 0 auto; text-align: center;">
-                Altijd en overal op de hoogte van de luchtkwaliteit en veiligheid in huis? Onze slimme brandmelder combineert CO₂-monitoring, real-time database-updates en zelfs vrolijke melodieën via de ingebouwde spraak- en muziekmodule!
-            </p>
-        </div>
-
-        <!-- Footer -->
-        <div style="background-color: #e9ecef; padding: 10px; text-align: center; font-size: 12px; color: #777;">
-            Dit is een automatisch gegenereerd bericht van jouw ESP32 Brand-Melder systeem.
-        </div>
-    </div>';
-
+    $tijd = date('d-m-Y') . ' om ' . date('H:i');
     $data = [
         'sender' => [
-            'name' => 'Brand-Melder',
+            'name' => 'J&J Brandmelders',
             'email' => $senderEmail
         ],
         'to' => $toList,
-        'subject' => $onderwerp,
-        'htmlContent' => $htmlInhoud
+        'subject' => "ALARM bij $melder: $reden",
+        'htmlContent' => alarmMailHtml($melder, $reden, $tijd),
+        'textContent' => alarmMailTekst($melder, $reden, $tijd)
     ];
 
     $ch = curl_init('https://api.brevo.com/v3/smtp/email');
@@ -371,8 +407,7 @@ try {
         // E-mail versturen naar alle accounts die aan deze melder zijn gekoppeld
         $ontvangers = ontvangersVoorMelder($pdo, $melderId);
         $melderLabel = $melderId ? "Melder $melderId" : "Onbekende melder";
-        $mailTekst = "Let op!\n\nEr is een alarm afgegaan op $melderLabel.\nReden: $tekst\nTijdstip: " . date('d-m-Y H:i:s');
-        stuurAlarmMail("🚨 ALARM: $tekst ($melderLabel)", $mailTekst, $ontvangers);
+        stuurAlarmMail($melderLabel, $tekst, $ontvangers);
 
     } elseif (!$alarm && $oudAlarm) {
         meld($pdo, 'Alarm voorbij', 'ok', $melderId);
