@@ -311,7 +311,7 @@ img {
 .data-table td { padding: 11px 16px; border-bottom: 1px solid #ecece8; color: var(--text); white-space: nowrap; }
 .data-table tbody tr:nth-child(even) td { background: #fafaf8; }
 .data-table tbody tr:hover td { background: #f1f1ee; }
-.data-table tr.is-alarm td { background: #fdecee; }
+.data-table tbody tr.is-alarm td { background: #fdecee; }
 .dev-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 8px; vertical-align: middle; }
 .badge { display: inline-block; padding: 4px 10px; border-radius: 3px; font-size: .78rem; font-weight: 700; }
 .badge.ok { background: #e3f4f1; color: var(--green); }
