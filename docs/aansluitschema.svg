@@ -90,7 +90,7 @@
 <text x="750" y="200" text-anchor="end">GPIO 17 (TX)</text>
 <path d="M760 195L840 195" stroke="#1c1c1c"/>
 <rect x="840" y="188" width="44" height="14" fill="#fff"/>
-<text x="862" y="182" text-anchor="middle" class="klein">R1</text>
+<text x="862" y="182" text-anchor="middle" class="klein">R1 1 kΩ</text>
 <path d="M884 195L960 195" stroke="#1c1c1c"/>
 <text x="970" y="200" text-anchor="start">RX</text>
 <text x="970" y="230" text-anchor="start">VCC</text>
@@ -111,7 +111,7 @@
 <text x="750" y="335" text-anchor="end">GPIO 4</text>
 <path d="M760 330L840 330" stroke="#1c1c1c"/>
 <rect x="840" y="323" width="44" height="14" fill="#fff"/>
-<text x="862" y="317" text-anchor="middle" class="klein">R2</text>
+<text x="862" y="317" text-anchor="middle" class="klein">R2 330 Ω</text>
 <path d="M884 330L930 330" stroke="#1c1c1c"/>
 <path d="M930 321L930 339L946 330Z" fill="#2f6fd0"/>
 <path d="M946 321L946 339" stroke="#1c1c1c"/>
@@ -120,7 +120,7 @@
 <text x="750" y="395" text-anchor="end">GPIO 5</text>
 <path d="M760 390L840 390" stroke="#1c1c1c"/>
 <rect x="840" y="383" width="44" height="14" fill="#fff"/>
-<text x="862" y="377" text-anchor="middle" class="klein">R3</text>
+<text x="862" y="377" text-anchor="middle" class="klein">R3 330 Ω</text>
 <path d="M884 390L930 390" stroke="#1c1c1c"/>
 <path d="M930 381L930 399L946 390Z" fill="#2a9d5c"/>
 <path d="M946 381L946 399" stroke="#1c1c1c"/>
@@ -129,21 +129,21 @@
 <text x="750" y="455" text-anchor="end">GPIO 12</text>
 <path d="M760 450L840 450" stroke="#1c1c1c"/>
 <rect x="840" y="443" width="44" height="14" fill="#fff"/>
-<text x="862" y="437" text-anchor="middle" class="klein">R4</text>
+<text x="862" y="437" text-anchor="middle" class="klein">R4 330 Ω</text>
 <path d="M884 450L930 450" stroke="#1c1c1c"/>
 <path d="M930 441L930 459L946 450Z" fill="#d6001c"/>
 <path d="M946 441L946 459" stroke="#1c1c1c"/>
 <path d="M946 450L1180 450" stroke="#1c1c1c"/>
 <text x="958" y="441" text-anchor="start" class="klein">rood: alarm</text>
 <rect x="840" y="493" width="44" height="14" fill="#fff"/>
-<text x="862" y="487" text-anchor="middle" class="klein">R5</text>
+<text x="862" y="487" text-anchor="middle" class="klein">R5 330 Ω</text>
 <path d="M884 500L930 500" stroke="#1c1c1c"/>
 <path d="M930 491L930 509L946 500Z" fill="#d6001c"/>
 <path d="M946 491L946 509" stroke="#1c1c1c"/>
 <path d="M946 500L1180 500" stroke="#1c1c1c"/>
 <text x="958" y="491" text-anchor="start" class="klein">rood: alarm</text>
 <rect x="840" y="543" width="44" height="14" fill="#fff"/>
-<text x="862" y="537" text-anchor="middle" class="klein">R6</text>
+<text x="862" y="537" text-anchor="middle" class="klein">R6 330 Ω</text>
 <path d="M884 550L930 550" stroke="#1c1c1c"/>
 <path d="M930 541L930 559L946 550Z" fill="#d6001c"/>
 <path d="M946 541L946 559" stroke="#1c1c1c"/>

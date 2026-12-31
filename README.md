@@ -1,4 +1,6 @@
-# Brand-Melder
+<img src="logo.svg" width="90" alt="Logo van J&J Brandmelders">
+
+# Brand-Melder van J&J Brandmelders
 
 Een zelfgebouwde slimme rookmelder met een ESP32-S3. Hij meet rook, gas, temperatuur, luchtvochtigheid en luchtkwaliteit, slaat ter plaatse alarm met muziek en stuurt zijn metingen naar een website. Daar volg je alles op afstand en krijg je een mail als een alarm blijft afgaan.
 
@@ -123,9 +125,9 @@ De spanningsdeler halveert de spanning van de MQ-2, omdat een pin van de ESP32 m
 
 | Weerstand | Waarde |
 |---|---|
-| R1 (tussen ESP en DFPlayer) | INVULLEN |
-| R2 en R3 (blauw en groen) | INVULLEN |
-| R4, R5 en R6 (rood) | INVULLEN |
+| R1 (tussen ESP en DFPlayer) | 1 kΩ |
+| R2 tot R6 (alle LED's) | 330 Ω |
+| Spanningsdeler van de MQ-2 | 2 x 10 kΩ |
 
 ## Installatie
 
@@ -147,7 +149,7 @@ De spanningsdeler halveert de spanning van de MQ-2, omdat een pin van de ESP32 m
 | `BREVO_API_KEY` | voor mails | API-sleutel van [Brevo](https://www.brevo.com) |
 | `BREVO_SENDER_EMAIL` | voor mails | Afzender die je in Brevo hebt bevestigd |
 | `ALARM_EMAIL` | nee | Krijgt de mail als niemand de melder gekoppeld heeft |
-| `APP_URL` | nee | Adres van je site, voor in de QR-codes |
+| `APP_URL` | nee | Adres van je site, voor in de QR-codes en de alarmmails |
 
 3. Open de website en registreer een account.
 4. Maak dat account admin met de laatste regel uit `setup.sql` en log opnieuw in.
