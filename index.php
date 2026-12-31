@@ -1,4 +1,4 @@
-<?php session_start();
+<?php require 'sessie.php';
 // Tekst in de draaiende balk: eerst over onze melder, dan over rookmelders in het algemeen
 $balk = [
     'De Brand-Melder speelt muziek in plaats van te piepen',

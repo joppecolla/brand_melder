@@ -1,5 +1,5 @@
 <?php
-session_start();
+require 'sessie.php';
 $_SESSION = [];
 session_destroy();
 header('Location: login.php?uit=1');

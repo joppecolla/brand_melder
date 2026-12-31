@@ -1,5 +1,5 @@
 <?php
-session_start();
+require 'sessie.php';
 require 'db.php';
 
 $fout = '';

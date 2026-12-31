@@ -1,0 +1,15 @@
+# Deze bestanden horen niet op de website
+.git
+.gitignore
+.dockerignore
+.env
+.claude
+Dockerfile
+README.md
+composer.json
+setup.sql
+to-do
+docs
+esp_code
+*.mp4
+rookmelder_afbeelding.png
