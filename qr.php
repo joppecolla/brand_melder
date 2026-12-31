@@ -43,7 +43,7 @@ $basis = rtrim(getenv('APP_URL') ?: ($lokaal ? 'http' : 'https') . '://' . $host
         .qr-logo { display: block; margin: 0 auto 8px; }
         .qr-kaart .qr { display: flex; justify-content: center; margin: 12px 0; }
         @media print {
-            .sticky-header, .dash-banner, .niet-printen, .footer { display: none !important; }
+            .sticky-header, #alarm-wrap, .dash-banner, .niet-printen, .footer { display: none !important; }
             .qr-kaart { box-shadow: none; break-inside: avoid; }
             /* niet aangevinkte codes komen niet op papier */
             .qr-kaart:has(.kies:not(:checked)) { display: none; }
@@ -67,6 +67,7 @@ $basis = rtrim(getenv('APP_URL') ?: ($lokaal ? 'http' : 'https') . '://' . $host
             <a href="logout.php">Uitloggen</a>
         </nav>
     </header>
+    <?php require 'alarmbalk.php'; ?>
 
     <main class="dash-page">
         <section class="dash-banner">

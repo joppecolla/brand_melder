@@ -1,5 +1,6 @@
 <?php
 require 'sessie.php';
+require 'toestand.php';
 // Alleen ingelogde gebruikers mogen het dashboard zien
 if (empty($_SESSION['gebruiker_id'])) { header('Location: login.php'); exit; }
 // Verberg eventuele runtime warnings in productie
@@ -28,23 +29,7 @@ $pdo->exec("ALTER TABLE sensor_data ADD COLUMN IF NOT EXISTS mq2_spanning real")
 $mijnMelders = "melder_id IN (SELECT unnest(melder_ids) FROM gebruikers WHERE id = :gebruiker)";
 $gebruiker   = ['gebruiker' => (int)$_SESSION['gebruiker_id']];
 
-// Eigen namen voor de melders (per gebruiker, bv. "Woonkamer")
-$pdo->exec("CREATE TABLE IF NOT EXISTS melder_namen (
-    gebruiker_id int  NOT NULL REFERENCES gebruikers(id) ON DELETE CASCADE,
-    melder_id    text NOT NULL,
-    naam         text NOT NULL,
-    PRIMARY KEY (gebruiker_id, melder_id)
-)");
-$st = $pdo->prepare("SELECT m.melder_id, n.naam
-                     FROM gebruikers g
-                     CROSS JOIN LATERAL unnest(g.melder_ids) WITH ORDINALITY AS m(melder_id, volgorde)
-                     LEFT JOIN melder_namen n ON n.gebruiker_id = g.id AND n.melder_id = m.melder_id
-                     WHERE g.id = ? ORDER BY m.volgorde");
-$st->execute([(int)$_SESSION['gebruiker_id']]);
-$mijnMelderLijst = [];   // melder-ID => naam
-foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $m) {
-    $mijnMelderLijst[$m['melder_id']] = $m['naam'] ?? 'Melder ' . $m['melder_id'];
-}
+$mijnMelderLijst = mijnMelders($pdo, (int)$_SESSION['gebruiker_id']);   // melder-ID => naam
 
 // Welke melder bedien je? De keuze blijft bewaard zolang je ingelogd bent
 if (isset($_GET['melder']) && isset($mijnMelderLijst[(string)$_GET['melder']])) {
@@ -163,7 +148,6 @@ foreach ($mijnMelderLijst as $melder => $naam) {
 // Test de alarm-weergave met dashBoard.php?demo=rook
 $demoAlarm = (($_GET['demo'] ?? '') === 'rook');
 
-function pgBool($v): bool { return $v === true || $v === 't' || $v === 'true' || $v === 1 || $v === '1'; }
 function meld(PDO $pdo, string $tekst, string $niveau, ?string $melderId = null): void {
     $pdo->exec("ALTER TABLE meldingen ADD COLUMN IF NOT EXISTS melder_id text");
     $pdo->prepare("INSERT INTO meldingen (tekst, niveau, melder_id) VALUES (?, ?, ?)")->execute([$tekst, $niveau, $melderId]);
@@ -257,35 +241,8 @@ $contactVers  = ($seconden !== null && $seconden <= 90);
 $alarmActief  = pgBool($ms['alarm_actief']);
 $gedempt      = pgBool($ms['alarm_gedempt']);
 
-// Per device van deze gebruiker: is hij online en geeft hij alarm?
-$pdo->exec("CREATE TABLE IF NOT EXISTS melder_toestand (
-    melder_id        text PRIMARY KEY,
-    laatste_contact timestamptz NOT NULL DEFAULT now(),
-    modus            text NOT NULL DEFAULT 'online',
-    alarm            boolean NOT NULL DEFAULT false,
-    gedempt          boolean NOT NULL DEFAULT false,
-    reden            text NOT NULL DEFAULT ''
-)");
-$st = $pdo->prepare("SELECT melder_id, modus, alarm, gedempt, reden, EXTRACT(EPOCH FROM (now() - laatste_contact)) AS seconden,
-                            EXTRACT(EPOCH FROM laatste_contact) AS contact_op
-                     FROM melder_toestand WHERE $mijnMelders");
-$st->execute($gebruiker);
-$onlineMelders = [];   
-$alarmMelders  = [];   
-$toestand      = [];   // per melder: tekst voor de tabel
-foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $m) {
-    $weg   = (float)$m['seconden'] > 90;
-    // Valt een melder weg tijdens een alarm, dan blijft dat alarm staan tot hij weer contact maakt (hoogstens een dag)
-    $alarm = pgBool($m['alarm']) && $m['modus'] !== 'lokaal' && (float)$m['seconden'] < 86400;
-    $toestand[$m['melder_id']] = $m['modus'] === 'lokaal' ? 'Lokaal' : ($alarm ? 'Alarm' : ($weg ? 'Offline' : 'Online'));
-    $naam = $mijnMelderLijst[$m['melder_id']] ?? 'Melder ' . $m['melder_id'];
-    if (!$weg && $m['modus'] !== 'lokaal') { $onlineMelders[] = $naam; }
-    if ($alarm) {
-        $waarom = ['co2' => 'CO₂ te hoog', 'temperatuur' => 'temperatuur te hoog', 'mq2' => 'rook of gas', 'handmatig' => 'handmatig alarm'][$m['reden']] ?? 'alarm';
-        $alarmMelders[] = $naam . ' (' . $waarom . (pgBool($m['gedempt']) ? ', gedempt' : '')
-                        . ($weg ? ', geen contact meer sinds ' . date('H:i', (int)$m['contact_op']) : '') . ')';
-    }
-}
+// Per melder van deze gebruiker: is hij online en geeft hij alarm?
+[$toestand, $onlineMelders, $alarmMelders] = melderToestanden($pdo, (int)$_SESSION['gebruiker_id'], $mijnMelderLijst);
 $contactVers = count($onlineMelders) > 0;   
 $lokaal      = false;                       
 $alarmActief = count($alarmMelders) > 0;
@@ -445,8 +402,8 @@ function lijngrafiek(array $lijnen, string $eenheid, string $id, array $labels):
         </nav>
     </header>
 
-    <!-- DUIDELIJKE ALARM MELDING BOVENAAN -->
-    <div id="alarm-wrap">
+    <!-- ALARMBALK: het dashboard vernieuwt die zelf, op de andere pagina's doet alarm.js dat -->
+    <div id="alarm-wrap" data-zelf>
     <?php if ($niveau === 'alarm') { ?>
         <div class="alarm-bar" role="alert">
             <strong><?php echo htmlspecialchars($alarmDetail); ?>.</strong> Controleer de ruimte. Zie je vuur of rook, ga naar buiten en bel 112.
@@ -727,6 +684,8 @@ function lijngrafiek(array $lijnen, string $eenheid, string $id, array $labels):
         }
     }, 5000);
     </script>
+
+    <script src="alarm.js"></script>
 
     <footer class="footer">
         <p>J&amp;J Brandmelders, schoolproject IoT Technologie, <?php echo date("Y"); ?></p>
