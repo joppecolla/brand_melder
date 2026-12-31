@@ -34,12 +34,13 @@ $basis = rtrim(getenv('APP_URL') ?: ($lokaal ? 'http' : 'https') . '://' . $host
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>QR-codes | Brand-Melder</title>
+    <title>QR-codes | J&amp;J Brandmelders</title>
     <link rel="icon" href="favicon.svg" type="image/svg+xml">
     <link rel="stylesheet" href="style.css">
     <style>
         .qr-grid { display: flex; flex-wrap: wrap; gap: 20px; margin-top: 20px; }
         .qr-kaart { text-align: center; }
+        .qr-logo { display: block; margin: 0 auto 8px; }
         .qr-kaart .qr { display: flex; justify-content: center; margin: 12px 0; }
         @media print {
             .sticky-header, .dash-banner, .niet-printen, .footer { display: none !important; }
@@ -57,7 +58,7 @@ $basis = rtrim(getenv('APP_URL') ?: ($lokaal ? 'http' : 'https') . '://' . $host
 <body>
 
     <header class="sticky-header" id="topbar">
-        <a href="index.php" class="logo">Brand-Melder</a>
+        <a href="index.php" class="logo"><img src="logo.svg" width="42" height="42" alt=""><span>J&amp;J <b>Brandmelders</b></span></a>
         <nav>
             <a href="index.php">Home</a>
             <a href="dashBoard.php">Dashboard</a>
@@ -97,6 +98,7 @@ $basis = rtrim(getenv('APP_URL') ?: ($lokaal ? 'http' : 'https') . '://' . $host
                 <?php foreach ($codes as $c) { ?>
                 <section class="card qr-kaart">
                     <label class="kies-rij niet-printen"><input type="checkbox" class="kies" checked> Afdrukken</label>
+                    <img src="logo.svg" class="qr-logo" width="56" height="56" alt="J&amp;J Brandmelders">
                     <strong>Brand-Melder <?php echo htmlspecialchars($c['melder_id']); ?></strong>
                     <div class="qr" data-url="<?php echo htmlspecialchars($basis . '/koppel.php?code=' . $c['code']); ?>"></div>
                     <small>Scan om te koppelen</small>
@@ -112,7 +114,7 @@ $basis = rtrim(getenv('APP_URL') ?: ($lokaal ? 'http' : 'https') . '://' . $host
     </main>
 
     <footer class="footer">
-        <p>Brand-Melder, schoolproject IoT Technologie, <?php echo date("Y"); ?></p>
+        <p>J&amp;J Brandmelders, schoolproject IoT Technologie, <?php echo date("Y"); ?></p>
     </footer>
 
     <!-- QR-code wordt in de browser getekend; de code gaat niet naar een externe dienst -->

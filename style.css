@@ -72,12 +72,18 @@ img {
 }
 
 .logo {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    white-space: nowrap;
     text-decoration: none;
     color: var(--red);
     font-size: 1.35rem;
     font-weight: 800;
     letter-spacing: -0.4px;
 }
+.logo img { flex: none; }
+.logo b { font-weight: inherit; color: var(--navy); }
 
 .sticky-header nav {
     display: flex;

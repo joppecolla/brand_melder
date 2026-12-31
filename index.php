@@ -27,14 +27,14 @@ $onderdelen = [
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Brand-Melder</title>
+    <title>J&amp;J Brandmelders</title>
     <link rel="icon" href="favicon.svg" type="image/svg+xml">
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
 
     <header class="sticky-header" id="topbar">
-        <a href="index.php" class="logo">Brand-Melder</a>
+        <a href="index.php" class="logo"><img src="logo.svg" width="42" height="42" alt=""><span>J&amp;J <b>Brandmelders</b></span></a>
         <nav>
             <a href="index.php" class="active">Home</a>
             <a href="dashBoard.php">Dashboard</a>
@@ -59,7 +59,7 @@ $onderdelen = [
 
             <h1>Zelfgebouwde rookmelder met eigen dashboard</h1>
             <p class="home-intro">
-                De Brand-Melder meet rook, gas, temperatuur en CO₂. Bij gevaar speelt
+                De Brand-Melder van J&amp;J Brandmelders meet rook, gas, temperatuur en CO₂. Bij gevaar speelt
                 hij muziek. Zet niemand hem binnen een minuut stil, dan zie je het alarm
                 op je <a href="dashBoard.php">dashboard</a> en krijg je een mail.
             </p>
@@ -118,7 +118,7 @@ $onderdelen = [
     </main>
 
     <footer class="footer">
-        <p>Brand-Melder, schoolproject IoT Technologie, <?php echo date("Y"); ?></p>
+        <p>J&amp;J Brandmelders, schoolproject IoT Technologie, <?php echo date("Y"); ?></p>
     </footer>
 
 </body>
