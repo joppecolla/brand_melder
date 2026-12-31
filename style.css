@@ -173,10 +173,13 @@ img {
 .dash-wrap h2 { font-size: 1.25rem; font-weight: 600; margin: 40px 0 8px; }
 
 /* status */
-.alarm-bar { padding: 14px 24px; background: var(--red); color: #fff; font-weight: 500; }
-#alarm-wrap { position: relative; }
-#alarm-wrap:not(:empty) .alarm-bar { margin-top: 60px; }
-#alarm-wrap:has(.alarm-bar) + .dash-page { margin-top: 0; }
+/* alarmbalk: blijft onder het menu staan, ook als je scrolt */
+.alarm-bar { padding: 16px 24px; background: var(--red); color: #fff; font-size: 1.12rem; font-weight: 500; box-shadow: 0 3px 10px rgba(0, 0, 0, .3); }
+.alarm-bar strong { font-weight: 700; }
+.alarm-bar a { font-weight: 700; white-space: nowrap; }
+#alarm-wrap:has(.alarm-bar) { position: sticky; top: 60px; z-index: 900; margin-top: 60px; }
+#alarm-wrap:has(.alarm-bar) ~ main { margin-top: 0; }
+html:has(.alarm-bar) { scroll-padding-top: 140px; }
 .status-hero { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 18px; padding: 14px 18px; background: #1d6b45; color: #fff; }
 .status-hero strong { font-size: 1.3rem; font-weight: 600; }
 .status-hero.alarm { display: none; }   /* de rode balk bovenaan zegt het al */
@@ -260,7 +263,9 @@ img {
     .dash-bottom, .chart-grid { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 800px) {
-    #alarm-wrap:not(:empty) .alarm-bar { margin-top: 84px; }
+    #alarm-wrap:has(.alarm-bar) { top: 84px; margin-top: 84px; }
+    .alarm-bar { padding: 10px 16px; font-size: .98rem; }
+    html:has(.alarm-bar) { scroll-padding-top: 190px; }
 }
 @media (max-width: 600px) {
     .meet-tabel { font-size: .92rem; }

@@ -73,6 +73,7 @@ if ($melder === null) {
             <?php if ($ingelogd) { ?><a href="logout.php">Uitloggen</a><?php } else { ?><a href="login.php">Inloggen</a><?php } ?>
         </nav>
     </header>
+    <?php require 'alarmbalk.php'; ?>
 
     <main class="dash-page smal">
         <section class="dash-banner">

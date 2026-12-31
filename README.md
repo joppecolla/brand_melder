@@ -267,6 +267,8 @@ De server antwoordt met de instellingen voor die melder:
 | `dashBoard.php`, `admin.php`, `qr.php` | Pagina's na het inloggen |
 | `login.php`, `register.php`, `koppel.php`, `logout.php` | Accounts en melders koppelen |
 | `db.php` | Databaseverbinding en gedeelde functies |
+| `alarm.php`, `alarm.js`, `alarmbalk.php` | Alarmbalk op elke pagina na het inloggen |
+| `toestand.php` | Welke melders zijn online of geven alarm |
 | `sessie.php` | Veilige sessie en bescherming van de formulieren |
 | `setup.sql` | Maakt de basistabellen aan |
 

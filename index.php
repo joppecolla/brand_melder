@@ -42,6 +42,7 @@ $onderdelen = [
             <?php if (isset($_SESSION['gebruiker_id'])) { ?><a href="logout.php">Uitloggen</a><?php } else { ?><a href="login.php">Inloggen</a><?php } ?>
         </nav>
     </header>
+    <?php require 'alarmbalk.php'; ?>
 
     <main class="home">
 
