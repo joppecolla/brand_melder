@@ -31,14 +31,6 @@ $pdo->exec("CREATE TABLE IF NOT EXISTS melder_koppel (
     aangemaakt_op timestamptz NOT NULL DEFAULT now()
 )");
 
-// Token tegen nagemaakte formulieren van andere websites (CSRF)
-function csrfToken(): string {
-    return $_SESSION['csrf'] ??= bin2hex(random_bytes(16));
-}
-function csrfKlopt(): bool {
-    return hash_equals($_SESSION['csrf'] ?? '', (string)($_POST['csrf'] ?? '')) && !empty($_SESSION['csrf']);
-}
-
 // Na inloggen/registreren: terug naar de koppelpagina als er eerst een QR gescand werd
 function naLoginUrl(): string {
     return isset($_SESSION['koppel_code']) ? 'koppel.php?code=' . urlencode($_SESSION['koppel_code']) : 'dashBoard.php';

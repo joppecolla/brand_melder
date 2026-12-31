@@ -1,6 +1,6 @@
 <?php
 // Admin: QR-codes maken en afdrukken voor de brandmelders
-session_start();
+require 'sessie.php';
 if (empty($_SESSION['gebruiker_id'])) { header('Location: login.php'); exit; }
 if (empty($_SESSION['is_admin']))     { header('Location: dashBoard.php'); exit; }
 require 'db.php';

@@ -199,6 +199,17 @@ Zet 14 mp3-bestanden op een FAT32-kaart, met de namen `0001.mp3` tot `0014.mp3`.
 
 Een gewone gebruiker ziet alleen de melders die hij zelf gekoppeld heeft.
 
+Valt een melder weg tijdens een alarm, dan blijft het alarm op het dashboard staan tot hij weer contact maakt, met een maximum van 24 uur.
+
+### Beveiliging van de website
+
+- Wachtwoorden worden gehasht bewaard. Na 10 foute pogingen is een e-mailadres 15 minuten geblokkeerd.
+- De sessiecookie gaat alleen over HTTPS en is niet leesbaar voor JavaScript.
+- Formulieren hebben een geheim token, zodat een andere website ze niet namens jou kan versturen.
+- Onmogelijke metingen worden niet bewaard. Een alarm gaat altijd door.
+- De details van een fout staan alleen in de log van de server.
+- De wachtwoorden en sleutels van de website staan in omgevingsvariabelen, niet in de code.
+
 ## API en database
 
 De melder stuurt een `POST` met JSON naar `api.php`:
@@ -241,6 +252,7 @@ De server antwoordt met de instellingen voor die melder:
 | `melder_bediening` | Muziek, liedje en volume per melder |
 | `meldingen` | Logboek, de 20 nieuwste per melder |
 | `gebruikers` | Accounts, met gehasht wachtwoord |
+| `login_pogingen` | Foute logins van de laatste 15 minuten |
 | `melder_koppel` | Geheime koppelcode per melder, voor de QR-code |
 | `melder_namen` | De naam die een gebruiker aan zijn melder geeft |
 
@@ -253,6 +265,7 @@ De server antwoordt met de instellingen voor die melder:
 | `dashBoard.php`, `admin.php`, `qr.php` | Pagina's na het inloggen |
 | `login.php`, `register.php`, `koppel.php`, `logout.php` | Accounts en melders koppelen |
 | `db.php` | Databaseverbinding en gedeelde functies |
+| `sessie.php` | Veilige sessie en bescherming van de formulieren |
 | `setup.sql` | Maakt de basistabellen aan |
 
 ## Uitbreidingen

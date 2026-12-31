@@ -1,6 +1,6 @@
 <?php
 // Koppelen en ontkoppelen van brandmelders. De QR-code op een melder wijst naar koppel.php?code=...
-session_start();
+require 'sessie.php';
 require 'db.php';
 
 $ingelogd  = !empty($_SESSION['gebruiker_id']);

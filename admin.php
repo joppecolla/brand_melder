@@ -1,5 +1,5 @@
 <?php
-session_start();
+require 'sessie.php';
 // Alleen accounts met admin-rechten mogen deze pagina zien
 if (empty($_SESSION['gebruiker_id'])) { header('Location: login.php'); exit; }
 if (empty($_SESSION['is_admin']))     { header('Location: dashBoard.php'); exit; }

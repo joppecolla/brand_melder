@@ -1,6 +1,8 @@
 <?php
 header('Content-Type: application/json; charset=utf-8');
 error_reporting(E_ALL & ~E_WARNING & ~E_DEPRECATED);
+date_default_timezone_set('Europe/Brussels');   // voor het tijdstip in de alarmmail
+header_remove('X-Powered-By');
 
 $host = getenv('NEON_HOST');
 $db   = getenv('NEON_DB');
@@ -8,8 +10,14 @@ $user = getenv('NEON_USER');
 $pass = getenv('NEON_PASS');
 $port = getenv('NEON_PORT') ?: '5432';
 
-// Het maximum aantal liedjes op je SD-kaart
-$maxLiedjes = 14;
+// Technische details van een fout staan in de log van Render; de buitenwereld ziet ze alleen met API_DEBUG
+function detail(Throwable $e): ?string { return getenv('API_DEBUG') ? $e->getMessage() : null; }
+
+// Waarde van een sensor, of null als ze ontbreekt of buiten het bereik van de sensor valt
+function meetwaarde(array $in, string $veld, float $min, float $max): ?float {
+    $w = $in[$veld] ?? null;
+    return is_numeric($w) && (float)$w >= $min && (float)$w <= $max ? (float)$w : null;
+}
 
 try {
     $pdo = new PDO("pgsql:host=$host;port=$port;dbname=$db;sslmode=require", $user, $pass,
@@ -17,7 +25,7 @@ try {
 } catch (PDOException $e) {
     error_log('api.php database: ' . $e->getMessage());
     http_response_code(500);
-    echo json_encode(['ok' => false, 'fout' => 'database', 'detail' => getenv('API_DEBUG') ? $e->getMessage() : null]);
+    echo json_encode(['ok' => false, 'fout' => 'database', 'detail' => detail($e)]);
     exit;
 }
 
@@ -171,7 +179,7 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     } catch (Throwable $e) {
         error_log('api.php GET: ' . $e->getMessage());
         http_response_code(500);
-        echo json_encode(['ok' => false, 'fout' => 'server', 'detail' => $e->getMessage()]);
+        echo json_encode(['ok' => false, 'fout' => 'server', 'detail' => detail($e)]);
         exit;
     }
     if (!$r) {
@@ -200,53 +208,9 @@ if (!is_array($in)) {
     exit;
 }
 
-// Website knop: Volgend liedje kiezen
-if (($in['actie'] ?? '') === 'volgende') {
-    try {
-        $sql = "UPDATE melder_status 
-                SET gekozen_liedje = CASE 
-                    WHEN gekozen_liedje + 1 > :max THEN 1 
-                    ELSE gekozen_liedje + 1 
-                END 
-                WHERE id = 1";
-        $st = $pdo->prepare($sql);
-        $st->execute(['max' => $maxLiedjes]);
-        
-        $r = $pdo->query("SELECT gekozen_liedje FROM melder_status WHERE id = 1")->fetch(PDO::FETCH_ASSOC);
-        echo json_encode(['ok' => true, 'gekozen_liedje' => (int)$r['gekozen_liedje']]);
-    } catch (Throwable $e) {
-        error_log('api.php volgende: ' . $e->getMessage());
-        http_response_code(500);
-        echo json_encode(['ok' => false, 'fout' => 'server', 'detail' => $e->getMessage()]);
-    }
-    exit;
-}
-
-// Website knop: Vorig liedje kiezen
-if (($in['actie'] ?? '') === 'vorige') {
-    try {
-        $sql = "UPDATE melder_status 
-                SET gekozen_liedje = CASE 
-                    WHEN gekozen_liedje - 1 < 1 THEN :max 
-                    ELSE gekozen_liedje - 1 
-                END 
-                WHERE id = 1";
-        $st = $pdo->prepare($sql);
-        $st->execute(['max' => $maxLiedjes]);
-        
-        $r = $pdo->query("SELECT gekozen_liedje FROM melder_status WHERE id = 1")->fetch(PDO::FETCH_ASSOC);
-        echo json_encode(['ok' => true, 'gekozen_liedje' => (int)$r['gekozen_liedje']]);
-    } catch (Throwable $e) {
-        error_log('api.php vorige: ' . $e->getMessage());
-        http_response_code(500);
-        echo json_encode(['ok' => false, 'fout' => 'server', 'detail' => $e->getMessage()]);
-    }
-    exit;
-}
-
 // Admin-pagina: Verzendinterval instellen
 if (($in['actie'] ?? '') === 'verzend_interval_inst') {
-    session_start();
+    require 'sessie.php';
     if (empty($_SESSION['is_admin'])) {
         http_response_code(403);
         echo json_encode(['ok' => false, 'fout' => 'Alleen admins mogen dit wijzigen.']);
@@ -268,14 +232,14 @@ if (($in['actie'] ?? '') === 'verzend_interval_inst') {
     } catch (Throwable $e) {
         error_log('api.php verzend_interval: ' . $e->getMessage());
         http_response_code(500);
-        echo json_encode(['ok' => false, 'fout' => 'server', 'detail' => $e->getMessage()]);
+        echo json_encode(['ok' => false, 'fout' => 'server', 'detail' => detail($e)]);
     }
     exit;
 }
 
 // Admin-pagina: CO2-alarmdrempel instellen
 if (($in['actie'] ?? '') === 'co2_drempel_inst') {
-    session_start();
+    require 'sessie.php';
     if (empty($_SESSION['is_admin'])) {
         http_response_code(403);
         echo json_encode(['ok' => false, 'fout' => 'Alleen admins mogen dit wijzigen.']);
@@ -296,14 +260,14 @@ if (($in['actie'] ?? '') === 'co2_drempel_inst') {
     } catch (Throwable $e) {
         error_log('api.php co2_drempel: ' . $e->getMessage());
         http_response_code(500);
-        echo json_encode(['ok' => false, 'fout' => 'server', 'detail' => $e->getMessage()]);
+        echo json_encode(['ok' => false, 'fout' => 'server', 'detail' => detail($e)]);
     }
     exit;
 }
 
 // Admin-pagina: MQ-2 alarmdrempel instellen (in V)
 if (($in['actie'] ?? '') === 'mq2_drempel_inst') {
-    session_start();
+    require 'sessie.php';
     if (empty($_SESSION['is_admin'])) {
         http_response_code(403);
         echo json_encode(['ok' => false, 'fout' => 'Alleen admins mogen dit wijzigen.']);
@@ -325,8 +289,15 @@ if (($in['actie'] ?? '') === 'mq2_drempel_inst') {
     } catch (Throwable $e) {
         error_log('api.php mq2_drempel: ' . $e->getMessage());
         http_response_code(500);
-        echo json_encode(['ok' => false, 'fout' => 'server', 'detail' => $e->getMessage()]);
+        echo json_encode(['ok' => false, 'fout' => 'server', 'detail' => detail($e)]);
     }
+    exit;
+}
+
+// Een onbekende opdracht is geen bericht van een melder
+if (isset($in['actie'])) {
+    http_response_code(400);
+    echo json_encode(['ok' => false, 'fout' => 'onbekende actie']);
     exit;
 }
 
@@ -345,7 +316,11 @@ try {
     $melderId    = trim((string)($in['melder_id'] ?? ($in['device_id'] ?? '')));
     if (!preg_match('/^[A-Za-z0-9_-]{1,30}$/', $melderId)) { $melderId = null; }
 
-    $heeftMeting = isset($in['temperatuur'], $in['co2']) && is_numeric($in['temperatuur']) && is_numeric($in['co2']);
+    // Een onmogelijke meting wordt niet bewaard, maar het alarm hieronder gaat altijd door
+    $temperatuur = meetwaarde($in, 'temperatuur', -20, 80);
+    $co2         = meetwaarde($in, 'co2', 300, 65000);
+    $mq2Spanning = meetwaarde($in, 'mq2_spanning', 0, 5);
+    $heeftMeting = $temperatuur !== null && $co2 !== null;
     if ($heeftMeting) {
         $stap = 'meting opslaan';
         $pdo->exec("ALTER TABLE sensor_data ADD COLUMN IF NOT EXISTS melder_id text");
@@ -353,26 +328,19 @@ try {
         $pdo->exec("ALTER TABLE sensor_data ADD COLUMN IF NOT EXISTS mq2_raw integer");
         $pdo->exec("ALTER TABLE sensor_data ADD COLUMN IF NOT EXISTS mq2_spanning real");
 
-        $luchtvochtigheid = (isset($in['luchtvochtigheid']) && is_numeric($in['luchtvochtigheid']))
-            ? (float)$in['luchtvochtigheid']
-            : null;
-        $mq2Raw = (isset($in['mq2_raw']) && is_numeric($in['mq2_raw']))
-            ? (int)$in['mq2_raw']
-            : null;
-        $mq2Spanning = (isset($in['mq2_spanning']) && is_numeric($in['mq2_spanning']))
-            ? (float)$in['mq2_spanning']
-            : null;
+        $luchtvochtigheid = meetwaarde($in, 'luchtvochtigheid', 0, 100);
+        $mq2Raw           = meetwaarde($in, 'mq2_raw', 0, 4095);
 
         $pdo->prepare("INSERT INTO sensor_data (melder_id, temperatuur, luchtvochtigheid, co2, mq2_raw, mq2_spanning, batterij, alarm, gedempt)
                        VALUES (?, ?, ?, ?, ?, ?, ?, CAST(? AS boolean), CAST(? AS boolean))")
             ->execute([
                 $melderId,
-                (float)$in['temperatuur'],
+                $temperatuur,
                 $luchtvochtigheid,
-                (int)$in['co2'],
-                $mq2Raw,
+                (int)$co2,
+                $mq2Raw === null ? null : (int)$mq2Raw,
                 $mq2Spanning,
-                (int)($in['batterij'] ?? 100),
+                (int)(meetwaarde($in, 'batterij', 0, 100) ?? 100),
                 $alarm ? 'true' : 'false',
                 $gedempt ? 'true' : 'false'
             ]);
@@ -392,9 +360,9 @@ try {
     }
     $oudAlarm = pgBool($vorig['alarm']);
     if ($alarm && !$oudAlarm) {
-        if ($reden === 'co2')                 $tekst = 'CO₂ te hoog' . ($heeftMeting ? ': ' . (int)$in['co2'] . ' ppm' : '');
-        elseif ($reden === 'temperatuur')   $tekst = 'Temperatuur te hoog' . ($heeftMeting ? ': ' . round((float)$in['temperatuur'], 1) . ' °C' : '');
-        elseif ($reden === 'mq2')           $tekst = 'Rook / gas gedetecteerd (MQ-2)' . ((isset($in['mq2_spanning']) && is_numeric($in['mq2_spanning'])) ? ': ' . round((float)$in['mq2_spanning'], 2) . ' V' : '');
+        if ($reden === 'co2')                 $tekst = 'CO₂ te hoog' . ($heeftMeting ? ': ' . (int)$co2 . ' ppm' : '');
+        elseif ($reden === 'temperatuur')   $tekst = 'Temperatuur te hoog' . ($heeftMeting ? ': ' . round($temperatuur, 1) . ' °C' : '');
+        elseif ($reden === 'mq2')           $tekst = 'Rook / gas gedetecteerd (MQ-2)' . ($mq2Spanning !== null ? ': ' . round($mq2Spanning, 2) . ' V' : '');
         elseif ($reden === 'handmatig')     $tekst = 'Handmatig alarm op de melder';
         else                                  $tekst = 'Alarm op de melder';
         
@@ -462,7 +430,7 @@ try {
         'ok' => false,
         'fout' => 'server',
         'stap' => $stap,
-        'detail' => $e->getMessage()
+        'detail' => detail($e)
     ]);
 }
 ?>

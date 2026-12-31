@@ -1,8 +1,7 @@
 <?php
-session_start();
+require 'sessie.php';
 // Alleen ingelogde gebruikers mogen het dashboard zien
 if (empty($_SESSION['gebruiker_id'])) { header('Location: login.php'); exit; }
-$_SESSION['csrf'] ??= bin2hex(random_bytes(16));   // nodig om te ontkoppelen via koppel.php
 // Verberg eventuele runtime warnings in productie
 error_reporting(E_ALL & ~E_WARNING & ~E_DEPRECATED);
 date_default_timezone_set('Europe/Brussels');
@@ -18,7 +17,8 @@ try {
     $dsn = "pgsql:host=$host;port=$port;dbname=$db;sslmode=require";
     $pdo = new PDO($dsn, $user, $pass, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
 } catch (\PDOException $e) {
-    die("Databaseverbinding mislukt: " . $e->getMessage());
+    error_log('dashBoard.php: ' . $e->getMessage());
+    die('Databaseverbinding mislukt.');
 }
 
 // ---------- 2. Alleen data van de melders van deze gebruiker ----------
@@ -174,6 +174,10 @@ function meld(PDO $pdo, string $tekst, string $niveau, ?string $melderId = null)
 
 // ---------- 3. Bediening: wensen worden in de database bewaard ----------
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    if (!csrfKlopt()) {
+        http_response_code(403);
+        die('Je sessie was verlopen. Ga terug, vernieuw de pagina en probeer opnieuw.');
+    }
     switch ($_POST['actie'] ?? '') {
         case 'muziek_aan':
             if (bedien($pdo, $bedienMelder, 'muziek = true', 'AND muziek = false')) {
@@ -231,7 +235,8 @@ try {
     $st->execute($gebruiker);
     $rijen = $st->fetchAll(PDO::FETCH_ASSOC);
 } catch (PDOException $e) {
-    die("Database niet klaar: voer eerst setup.sql uit in Neon. (" . $e->getMessage() . ")");
+    error_log('dashBoard.php: ' . $e->getMessage());
+    die('Database niet klaar: voer eerst setup.sql uit in Neon.');
 }
 
 // De knoppen tonen de instellingen van de gekozen melder
@@ -261,20 +266,24 @@ $pdo->exec("CREATE TABLE IF NOT EXISTS melder_toestand (
     gedempt          boolean NOT NULL DEFAULT false,
     reden            text NOT NULL DEFAULT ''
 )");
-$st = $pdo->prepare("SELECT melder_id, modus, alarm, gedempt, reden, EXTRACT(EPOCH FROM (now() - laatste_contact)) AS seconden                     FROM melder_toestand WHERE $mijnMelders");
+$st = $pdo->prepare("SELECT melder_id, modus, alarm, gedempt, reden, EXTRACT(EPOCH FROM (now() - laatste_contact)) AS seconden,
+                            EXTRACT(EPOCH FROM laatste_contact) AS contact_op
+                     FROM melder_toestand WHERE $mijnMelders");
 $st->execute($gebruiker);
 $onlineMelders = [];   
 $alarmMelders  = [];   
 $toestand      = [];   // per melder: tekst voor de tabel
 foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $m) {
-    $toestand[$m['melder_id']] = $m['modus'] === 'lokaal' ? 'Lokaal' : ((float)$m['seconden'] > 90 ? 'Offline'
-        : (pgBool($m['alarm']) ? 'Alarm' : 'Online'));
-    if ($m['modus'] === 'lokaal' || (float)$m['seconden'] > 90) { continue; }
+    $weg   = (float)$m['seconden'] > 90;
+    // Valt een melder weg tijdens een alarm, dan blijft dat alarm staan tot hij weer contact maakt (hoogstens een dag)
+    $alarm = pgBool($m['alarm']) && $m['modus'] !== 'lokaal' && (float)$m['seconden'] < 86400;
+    $toestand[$m['melder_id']] = $m['modus'] === 'lokaal' ? 'Lokaal' : ($alarm ? 'Alarm' : ($weg ? 'Offline' : 'Online'));
     $naam = $mijnMelderLijst[$m['melder_id']] ?? 'Melder ' . $m['melder_id'];
-    $onlineMelders[] = $naam;
-    if (pgBool($m['alarm'])) {
+    if (!$weg && $m['modus'] !== 'lokaal') { $onlineMelders[] = $naam; }
+    if ($alarm) {
         $waarom = ['co2' => 'CO₂ te hoog', 'temperatuur' => 'temperatuur te hoog', 'mq2' => 'rook of gas', 'handmatig' => 'handmatig alarm'][$m['reden']] ?? 'alarm';
-        $alarmMelders[] = $naam . ' (' . $waarom . (pgBool($m['gedempt']) ? ', gedempt' : '') . ')';
+        $alarmMelders[] = $naam . ' (' . $waarom . (pgBool($m['gedempt']) ? ', gedempt' : '')
+                        . ($weg ? ', geen contact meer sinds ' . date('H:i', (int)$m['contact_op']) : '') . ')';
     }
 }
 $contactVers = count($onlineMelders) > 0;   
@@ -287,8 +296,8 @@ $alarmDetail = 'Alarm bij: ' . implode(', ', $alarmMelders);
 if ($demoAlarm) { $alarmDetail = 'Demo-alarm (Rook gedetecteerd)'; }
 
 if ($demoAlarm)           { $niveau = 'alarm'; $systeemStatus = 'Alarm';             $titel = 'Alarm!';               $sub = $alarmDetail . '.'; }
-elseif (!$contactVers)    { $niveau = 'uit';   $systeemStatus = 'Offline';           $titel = 'Offline';              $sub = 'Geen enkele melder is online. De status is onbekend.'; }
 elseif ($alarmActief)     { $niveau = 'alarm'; $systeemStatus = 'Alarm';             $titel = 'Alarm!';               $sub = $alarmDetail . '.'; }
+elseif (!$contactVers)    { $niveau = 'uit';   $systeemStatus = 'Offline';           $titel = 'Offline';              $sub = 'Geen enkele melder is online. De status is onbekend.'; }
 else                      { $niveau = 'ok';    $systeemStatus = 'Actief & Veilig';   $titel = 'Geen alarm';           $sub = 'Online: ' . implode(', ', $onlineMelders) . '.'; }
 
 $bedieningInfo = ($lokaal || !$contactVers) ? 'De melder is nu niet bereikbaar. Je keuze wordt toegepast zodra hij weer online is.' : '';
@@ -496,6 +505,7 @@ function lijngrafiek(array $lijnen, string $eenheid, string $id, array $labels):
                     <?php } ?>
 
                     <form method="post" class="regel" id="muziek-schakelaar">
+                        <input type="hidden" name="csrf" value="<?php echo csrfToken(); ?>">
                         <span>Muziek<small><?php echo $staat['muziek'] ? 'Speelt nu af' : 'Staat uit'; ?></small></span>
                         <?php if ($staat['muziek']) { ?>
                             <button name="actie" value="vorig" class="knop">Vorige</button>
@@ -507,6 +517,7 @@ function lijngrafiek(array $lijnen, string $eenheid, string $id, array $labels):
                     </form>
 
                     <form method="post" class="regel">
+                        <input type="hidden" name="csrf" value="<?php echo csrfToken(); ?>">
                         <label for="liedje">Liedje</label>
                         <select id="liedje" name="liedje">
                             <?php for ($n = 1; $n <= 14; $n++) { ?><option value="<?php echo $n; ?>" <?php echo $n === $actueelLiedje ? 'selected' : ''; ?>>Liedje <?php echo $n; ?></option><?php } ?>
@@ -515,6 +526,7 @@ function lijngrafiek(array $lijnen, string $eenheid, string $id, array $labels):
                     </form>
 
                     <form method="post" class="regel">
+                        <input type="hidden" name="csrf" value="<?php echo csrfToken(); ?>">
                         <label for="volume">Volume</label>
                         <input type="hidden" name="actie" value="volume">
                         <input type="range" id="volume" name="volume" min="0" max="100" value="<?php echo $actueelVolume; ?>"
@@ -572,7 +584,7 @@ function lijngrafiek(array $lijnen, string $eenheid, string $id, array $labels):
                 <form method="post" class="regel melder-rij">
                     <label for="naam<?php echo htmlspecialchars($melder); ?>">Melder <?php echo htmlspecialchars($melder); ?></label>
                     <input type="hidden" name="melder_id" value="<?php echo htmlspecialchars($melder); ?>">
-                    <input type="hidden" name="csrf" value="<?php echo $_SESSION['csrf']; ?>">
+                    <input type="hidden" name="csrf" value="<?php echo csrfToken(); ?>">
                     <input type="text" id="naam<?php echo htmlspecialchars($melder); ?>" name="naam" value="<?php echo htmlspecialchars($naam); ?>" maxlength="40" placeholder="bv. Woonkamer">
                     <button name="actie" value="melder_naam" class="knop">Naam opslaan</button>
                     <button name="actie" value="ontkoppel" formaction="koppel.php" class="knop rood"
