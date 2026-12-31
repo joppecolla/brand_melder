@@ -1,187 +1,279 @@
-# 🔥 Slimme IoT Brand-Melder (ESP32-S3)
+# Brand-Melder
 
-Een intelligent IoT-veiligheidssysteem dat omgevingsfactoren zoals temperatuur en luchtkwaliteit continu bewaakt. De ESP32-S3 verwerkt meetgegevens lokaal, activeert zelfstandig een akoestisch alarm bij overschrijding van ingestelde grenswaarden en synchroniseert meetgegevens en systeemstatus met een cloud-dashboard.
+Een zelfgebouwde slimme rookmelder met een ESP32-S3. Hij meet rook, gas, temperatuur, luchtvochtigheid en luchtkwaliteit, slaat ter plaatse alarm met muziek en stuurt zijn metingen naar een website. Daar volg je alles op afstand en krijg je een mail als een alarm blijft afgaan.
 
-## 🚀 Over het Project
+Website: https://brand-melder.onrender.com
 
-Traditionele rookmelders geven voornamelijk een lokaal akoestisch waarschuwingssignaal en bieden weinig mogelijkheden voor monitoring op afstand.
+![De melder](melder.jpg)
 
-Deze Smart Brand-Melder breidt dat principe uit met een ESP32-S3, meerdere omgevingssensoren en een online dashboard. Hierdoor worden lokale detectie, autonome alarmverwerking en cloudmonitoring gecombineerd.
+> Dit is een schoolproject voor het vak IoT Technologie. Het is een prototype en vervangt geen gekeurde rookmelder.
 
-Het systeem kan zelfstandig blijven functioneren zonder internetverbinding. Wanneer wifi beschikbaar is, worden meetgegevens en alarmstatussen doorgestuurd naar een PHP-backend die de gegevens opslaat in een Neon PostgreSQL-database.
+## Inhoud
 
-Via het webdashboard kan de gebruiker de actuele meetwaarden opvolgen, historische gegevens raadplegen, de melder beheren en de CO₂-alarmdrempel aanpassen.
+1. [Probleem en doelgroep](#probleem-en-doelgroep)
+2. [Werking](#werking)
+3. [Blokschema](#blokschema)
+4. [Waarom deze technologie](#waarom-deze-technologie)
+5. [Hardware en aansluitschema](#hardware-en-aansluitschema)
+6. [Installatie](#installatie)
+7. [Website](#website)
+8. [API en database](#api-en-database)
+9. [Uitbreidingen](#uitbreidingen)
+10. [Beperkingen](#beperkingen)
 
-## 🛠️ Technische Specificaties & Hardware
+## Probleem en doelgroep
 
-### Componenten
+Een gewone rookmelder piept alleen in de kamer waar hij hangt. Ben je niet thuis, dan weet je van niets. Je ziet ook niet wat hij meet of of hij nog werkt.
 
-- **Microcontroller:** ESP32-S3 met ingebouwde Wi-Fi en dual-core processing.
-- **DHT20:** Digitale temperatuur- en luchtvochtigheidssensor.
-- **AHT20:** Tweede temperatuur- en luchtvochtigheidssensor voor aanvullende metingen.
-- **ENS160:** Multi-gas luchtkwaliteitssensor die onder andere equivalente CO₂-waarden (eCO₂) levert.
-- **Piëzo-buzzer:** Voor het genereren van het lokale akoestische alarmsignaal.
-- **Status-LEDs:** Voor het weergeven van de actieve melderstatus en wifi-verbinding.
-- **Drukknoppen:** Voor handmatige alarmbediening en het wisselen tussen online en lokale modus.
+De Brand-Melder is bedoeld voor studenten op kot, mensen in een appartement en iedereen die de metingen van zijn woning online wil volgen. Je kunt meerdere melders aan één account koppelen, bijvoorbeeld één op kot en één thuis.
 
-### Aansluitschema (Pinout)
+## Werking
 
-| Component | Pin op ESP32-S3 | Functie / Bus |
+De ESP32 beslist zelf of er alarm is. Hij heeft daar geen wifi of server voor nodig.
+
+| Meting | Alarm vanaf | Alarm stopt onder | Instelbaar |
+|---|---|---|---|
+| Rook en gas (MQ-2) | 0,3 V | grens min 0,2 V | door de admin |
+| Luchtkwaliteit (eCO₂) | 1000 ppm | grens min 50 ppm | door de admin |
+| Temperatuur | 35 °C | 34 °C | nee |
+
+De alarmgrens ligt telkens hoger dan de waarde waarop het alarm stopt. Zo gaat het alarm niet voortdurend aan en uit rond de grens.
+
+**De MQ-2 geeft in schone lucht bijna 0 V.** Dat is normaal bij onze opstelling. Bij rook stijgt de spanning. Daarom ligt de grens op 0,3 V. Een nieuwe melder start met 2,0 V uit de code en neemt 0,3 V over bij zijn eerste contact met de server. Verbind hem dus eerst met wifi. De sensor moet na het opstarten 3 minuten opwarmen en geeft in die tijd geen alarm.
+
+### Wat gebeurt er bij een alarm?
+
+1. De melder speelt meteen luid muziek en de rode LED's gaan aan.
+2. Je hebt 60 seconden om het alarm met knop 1 te stoppen, bijvoorbeeld bij aangebrand eten.
+3. Stopt niemand het alarm, dan verschijnt het op het dashboard en krijgt iedereen die de melder gekoppeld heeft een mail.
+
+### Knoppen
+
+| Knop | Functie |
+|---|---|
+| Knop 1 | Stopt het alarm vijf minuten lang en stopt de muziek |
+| Knop 2 | Speelt een willekeurig liedje (niet tijdens een alarm) |
+| Knop 1 + 2 | Zet de wifi aan of uit; de melder blijft meten en alarm geven |
+
+### LED's
+
+| LED | Betekenis |
+|---|---|
+| Blauw | De melder werkt |
+| Groen | Verbonden met wifi |
+| 3 x rood | Alarm (blauw en groen gaan dan uit) |
+
+## Blokschema
+
+```mermaid
+flowchart LR
+    subgraph melder["Melder (ESP32-S3)"]
+        mq2["MQ-2<br/>rook en gas"] --> esp["ESP32-S3<br/>meet, beslist, bewaart instellingen"]
+        ens["ENS160 + AHT20<br/>eCO₂, temperatuur, vocht"] --> esp
+        dht["DHT20<br/>temperatuur, vocht"] --> esp
+        knop["Knoppen"] --> esp
+        esp --> mp3["DFPlayer + luidspreker"]
+        esp --> led["LED's"]
+    end
+    esp <-- "HTTPS + JSON<br/>heen: metingen en alarm<br/>terug: instellingen en muziek" --> api["api.php<br/>op Render"]
+    api <--> db[("PostgreSQL<br/>op Neon")]
+    api -- "alarm" --> mail["Mail via Brevo"]
+    db <--> web["Dashboard en admin"]
+    gebruiker(["Gebruiker"]) <--> web
+    mail --> gebruiker
+```
+
+Elke melder heeft een eigen ID en gebruikt dezelfde server. Wij gebruiken er twee.
+
+Zo vaak stuurt een melder gegevens:
+
+- **Meting:** standaard elke 2 minuten het gemiddelde van vier metingen. De admin kan dit instellen van 10 seconden tot 1 uur.
+- **Statusbericht:** na 15 seconden zonder contact, zodat de melder ook de nieuwste instellingen ophaalt.
+- **Alarm:** zodra het 60 seconden duurt, en opnieuw als het voorbij is.
+
+## Waarom deze technologie
+
+| Keuze | Reden |
+|---|---|
+| **ESP32-S3** | Wifi ingebouwd, genoeg pinnen voor twee I²C-bussen, een analoge ingang en een seriële poort, en veel goedkoper en zuiniger dan een Raspberry Pi |
+| **HTTPS met JSON** in plaats van MQTT | Een melder stuurt maar om de paar seconden iets kleins. HTTPS werkt op bijna elk netwerk, is versleuteld en heeft geen aparte broker nodig. Het antwoord van de server gebruiken we om instellingen terug te sturen |
+| **MQ-2** | Reageert op rook en brandbare gassen, wat de andere sensoren niet rechtstreeks meten |
+| **Twee temperatuursensoren** | We gebruiken het gemiddelde. Valt er één uit, dan werkt de andere verder |
+| **DFPlayer Mini** | Speelt mp3's van een SD-kaart zonder de ESP te belasten |
+| **PostgreSQL op Neon** | Metingen zijn tabellen met een tijdstip; daar is SQL sterk in. Neon draait online, dus wij beheren geen eigen server |
+| **PHP in Docker op Render** | Een nieuwe versie op GitHub komt automatisch online, met HTTPS inbegrepen |
+
+## Hardware en aansluitschema
+
+![Aansluitschema](docs/aansluitschema.svg)
+
+| Onderdeel | Aansluiting | Pin op de ESP32-S3 |
 |---|---|---|
-| DHT20 (I²C) | GPIO 8 (SDA), GPIO 9 (SCL) | Secundaire I²C-bus |
-| AHT20 (I²C) | GPIO 10 (SDA), GPIO 11 (SCL) | Hoofd I²C-bus |
-| ENS160 (I²C) | GPIO 10 (SDA), GPIO 11 (SCL) | Hoofd I²C-bus |
-| ENS160 Interrupt | GPIO 7 | Detectie van nieuwe sensordata |
-| Buzzer | GPIO 1 | Akoestisch alarm |
-| Blauwe LED | GPIO 4 | Indicatie melder ingeschakeld |
-| Groene LED | GPIO 5 | Indicatie wifi-verbinding |
-| Knop 1 | GPIO 16 | Handmatig alarm / 5 minuten dempen |
-| Knop 2 | GPIO 15 | Wisselen tussen online en lokale modus |
+| ENS160 + AHT20 | SDA / SCL / INT | GPIO 10 / GPIO 11 / GPIO 7 |
+| DHT20 | SDA / SCL | GPIO 8 / GPIO 9 |
+| MQ-2 | AO via spanningsdeler 2 x 10 kΩ | GPIO 6 |
+| DFPlayer Mini | TX / RX (via R1) | GPIO 18 / GPIO 17 |
+| Blauwe LED | via R2 | GPIO 4 |
+| Groene LED | via R3 | GPIO 5 |
+| 3 rode LED's | elk via een eigen weerstand (R4, R5, R6) | GPIO 12 |
+| Knop 1 | naar GND, interne pull-up | GPIO 16 |
+| Knop 2 | naar GND, interne pull-up | GPIO 15 |
 
-## 📡 Systeemarchitectuur & Gegevensstroom
+De spanningsdeler halveert de spanning van de MQ-2, omdat een pin van de ESP32 maximaal 3,3 V verdraagt.
 
-### 1. Lokale sensormetingen
+| Weerstand | Waarde |
+|---|---|
+| R1 (tussen ESP en DFPlayer) | INVULLEN |
+| R2 en R3 (blauw en groen) | INVULLEN |
+| R4, R5 en R6 (rood) | INVULLEN |
 
-De ESP32-S3 leest de aangesloten sensoren standaard elke 30 seconden uit.
+## Installatie
 
-De twee temperatuursensoren (DHT20 en AHT20) worden gecombineerd. Wanneer beide sensoren geldige meetwaarden leveren, wordt het gemiddelde berekend. Indien slechts één sensor beschikbaar is, wordt de waarde van die sensor gebruikt.
+### 1. Database (Neon)
 
-De ENS160 levert de equivalente CO₂-concentratie (eCO₂), die gebruikt wordt als indicator voor veranderingen in de luchtkwaliteit.
+1. Maak een gratis project op [neon.tech](https://neon.tech).
+2. Open de SQL Editor en voer [`setup.sql`](setup.sql) uit.
+3. Noteer de host, databasenaam, gebruiker en het wachtwoord.
 
-### 2. Lokale alarmverwerking
+### 2. Website (Render)
 
-De microcontroller controleert zelfstandig of de meetwaarden de ingestelde alarmgrenzen overschrijden.
+1. Fork deze repository en maak op [render.com](https://render.com) een **Web Service** van je fork. Render gebruikt de [`Dockerfile`](Dockerfile).
+2. Vul bij **Environment** deze variabelen in. Zet ze nooit in de code.
 
-De huidige standaardwaarden zijn:
+| Variabele | Verplicht | Uitleg |
+|---|---|---|
+| `NEON_HOST`, `NEON_DB`, `NEON_USER`, `NEON_PASS` | ja | Gegevens van je database |
+| `NEON_PORT` | nee | Standaard 5432 |
+| `BREVO_API_KEY` | voor mails | API-sleutel van [Brevo](https://www.brevo.com) |
+| `BREVO_SENDER_EMAIL` | voor mails | Afzender die je in Brevo hebt bevestigd |
+| `ALARM_EMAIL` | nee | Krijgt de mail als niemand de melder gekoppeld heeft |
+| `APP_URL` | nee | Adres van je site, voor in de QR-codes |
 
-- **Temperatuur:** hoger dan 35 °C.
-- **eCO₂:** hoger dan 1000 ppm.
+3. Open de website en registreer een account.
+4. Maak dat account admin met de laatste regel uit `setup.sql` en log opnieuw in.
 
-De CO₂-alarmdrempel kan via het online dashboard aangepast worden. De nieuwe waarde wordt door de backend naar de ESP32-S3 doorgestuurd. De firmware controleert of de ontvangen waarde geldig is (tussen 1 en 5000 ppm) en slaat deze vervolgens op in het interne flashgeheugen via de Arduino `Preferences`-bibliotheek.
+Lokaal proberen kan ook met Docker, met dezelfde variabelen in een bestand `.env` dat je niet commit:
 
-Hierdoor blijft de ingestelde CO₂-drempel behouden wanneer de ESP32-S3 opnieuw opstart. Bij het opstarten wordt automatisch de laatst opgeslagen waarde ingelezen. Wanneer nog geen aangepaste waarde beschikbaar is, wordt de standaardwaarde van 1000 ppm gebruikt.
+```bash
+docker build -t brand-melder .
+docker run --env-file .env -p 8080:80 brand-melder
+```
 
-De temperatuurdrempel blijft momenteel vast ingesteld op 35 °C.
+### 3. SD-kaart
 
-Om te vermijden dat het alarm voortdurend in- en uitschakelt bij kleine schommelingen, wordt hysterese toegepast:
+Zet 14 mp3-bestanden op een FAT32-kaart, met de namen `0001.mp3` tot `0014.mp3`. Kopieer ze één voor één in die volgorde: de DFPlayer nummert ze in de volgorde van kopiëren.
 
-- **Temperatuur:** het alarm wordt opnieuw vrijgegeven onder 34 °C.
-- **eCO₂:** het alarm wordt opnieuw vrijgegeven wanneer de afgevlakte CO₂-waarde onder de ingestelde drempel min 50 ppm daalt.
+### 4. Melder (Arduino IDE)
 
-De CO₂-waarden worden bovendien afgevlakt met een exponentieel gemiddelde. Hierdoor hebben korte uitschieters minder invloed op de alarmdetectie.
+1. Installeer het boardpakket **esp32** van Espressif (getest met 3.3.12) en kies je ESP32-S3-bord.
+2. Installeer deze bibliotheken. `WiFi`, `HTTPClient`, `Preferences` en `Wire` zitten al in het boardpakket.
 
-De ENS160 beschikt over een interruptsignaal waarmee nieuwe sensordata sneller verwerkt kunnen worden voor de alarmcontrole.
+| Bibliotheek | Versie |
+|---|---|
+| WiFiManager | 2.0.17 |
+| Adafruit AHTX0 | 2.0.6 |
+| ENS160 - Adafruit Fork | 3.0.1 |
+| DHT20 | 0.3.3 |
+| DFRobotDFPlayerMini | 1.0.6 |
 
-De buzzer wordt in een afzonderlijke FreeRTOS-taak aangestuurd, zodat het akoestische alarmsignaal onafhankelijk van de netwerkcommunicatie kan blijven functioneren.
+3. Open [`esp_code/esp_code.ino`](esp_code/esp_code.ino).
+4. Geef elke melder een eigen nummer bij `#define melder_id`.
+5. Gebruik je een eigen website? Pas dan `serverUrl` aan.
+6. Upload de code.
+7. Verbind met het wifi-netwerk `ESP32_Brandmelder` en kies jouw wifi. Het wachtwoord staat in de code bij `wm.autoConnect`.
 
-### 3. Alarmbediening
+### 5. Melder koppelen
 
-Het systeem ondersteunt verschillende bedieningsmogelijkheden:
+1. Maak als admin een QR-code voor het melder-ID op de pagina **QR-codes** en kleef die op de melder.
+2. Scan de code met je gsm en log in. De melder staat nu op je dashboard.
 
-- **Automatisch alarm:** wordt geactiveerd wanneer een van de meetwaarden de ingestelde alarmgrens overschrijdt.
-- **Handmatig alarm:** kan via knop 1 geactiveerd worden.
-- **Alarm dempen:** knop 1 dempt een actief automatisch alarm gedurende 10 seconden.
-- **Melder in- en uitschakelen:** dit kan via het online dashboard.
-- **Lokale modus:** via knop 2 kan de wifi-verbinding uitgeschakeld worden, terwijl de lokale detectie actief blijft.
-- **Online modus:** via dezelfde knop kan opnieuw verbinding met wifi gemaakt worden.
+## Website
 
-### 4. Wi-Fi & HTTPS-communicatie
+![Dashboard](dashboard.png)
 
-Wanneer de melder online staat, worden meetgegevens en systeemstatussen via een HTTPS-verbinding naar de backend verstuurd.
+| Pagina | Wat je er doet |
+|---|---|
+| **Dashboard** | Laatste metingen per melder, grafieken van de laatste 24 uur, meldingen, muziek, liedje en volume, melders een naam geven of ontkoppelen |
+| **Admin** | Alarmgrenzen en verzendinterval instellen, grafiek van alle melders en een tabel met de metingen van de laatste 14 dagen, te filteren per melder |
+| **QR-codes** | Koppelcodes maken, vernieuwen en afdrukken (alleen admin) |
 
-De communicatie verloopt via JSON-payloads en de Arduino-bibliotheken `WiFiClientSecure` en `HTTPClient`.
+Een gewone gebruiker ziet alleen de melders die hij zelf gekoppeld heeft.
 
-Er zijn verschillende communicatiemomenten:
+## API en database
 
-- **Elke 30 seconden:** een nieuwe sensormeting.
-- **Elke 2 minuten:** het gemiddelde van maximaal vier verzamelde meetcycli wordt naar de server verstuurd.
-- **Bij een alarmstatuswijziging:** onmiddellijk een afzonderlijke melding naar de website.
-- **Elke 15 seconden:** een statusbericht waarmee de serverstatus wordt bijgewerkt en de actuele instellingen worden opgehaald.
+De melder stuurt een `POST` met JSON naar `api.php`:
 
-De server kan bij deze statuscommunicatie twee belangrijke instellingen terugsturen:
+```json
+{
+  "melder_id": 1,
+  "temperatuur": 21.5,
+  "luchtvochtigheid": 48.2,
+  "co2": 620,
+  "mq2_raw": 12,
+  "mq2_spanning": 0.01,
+  "alarm": false,
+  "gedempt": false,
+  "reden": "",
+  "status": "online"
+}
+```
 
-1. De status van de melder (ingeschakeld of uitgeschakeld).
-2. De ingestelde CO₂-alarmdrempel.
+De server antwoordt met de instellingen voor die melder:
 
-Wanneer de CO₂-drempel gewijzigd wordt, slaat de ESP32-S3 deze onmiddellijk op in het flashgeheugen.
+```json
+{
+  "ok": true,
+  "melder": true,
+  "muziek": false,
+  "gekozen_liedje": 1,
+  "volume": 25,
+  "co2_drempel": 1000,
+  "mq2_drempel": 0.3,
+  "verzend_interval": 120
+}
+```
 
-Wanneer de wifi-verbinding wegvalt, probeert de ESP32-S3 automatisch opnieuw verbinding te maken.
+| Tabel | Inhoud |
+|---|---|
+| `sensor_data` | Alle metingen met tijdstip |
+| `melder_status` | Algemene instellingen, zoals de alarmgrenzen |
+| `melder_toestand` | Laatste contact en alarm per melder |
+| `melder_bediening` | Muziek, liedje en volume per melder |
+| `meldingen` | Logboek, de 20 nieuwste per melder |
+| `gebruikers` | Accounts, met gehasht wachtwoord |
+| `melder_koppel` | Geheime koppelcode per melder, voor de QR-code |
+| `melder_namen` | De naam die een gebruiker aan zijn melder geeft |
 
-### 5. Cloud Backend & Database
+### Mappen en bestanden
 
-De PHP-backend (`api.php`) ontvangt de JSON-berichten van de ESP32-S3.
+| Bestand | Functie |
+|---|---|
+| `esp_code/esp_code.ino` | Code van de melder |
+| `api.php` | Ontvangt metingen, stuurt instellingen terug en verstuurt mails |
+| `dashBoard.php`, `admin.php`, `qr.php` | Pagina's na het inloggen |
+| `login.php`, `register.php`, `koppel.php`, `logout.php` | Accounts en melders koppelen |
+| `db.php` | Databaseverbinding en gedeelde functies |
+| `setup.sql` | Maakt de basistabellen aan |
 
-De backend verwerkt de binnenkomende gegevens en slaat de meetwaarden en systeemstatus op in een Neon PostgreSQL-database.
+## Uitbreidingen
 
-De database vormt de centrale opslagplaats voor onder andere:
+| Uitbreiding | Hoe | Waar |
+|---|---|---|
+| Meerdere sensornodes | Twee melders met een eigen ID op dezelfde server | `melder_id` in `esp_code.ino`, tabel op het dashboard |
+| Meerdere soorten sensoren | Rook en gas, eCO₂, temperatuur en vocht | `readSensors()` |
+| Communicatie in twee richtingen | Alarmgrenzen, muziek, volume en interval gaan van de website naar de melder | `postJson()`, antwoord van `api.php` |
+| Automatische actuator | De melder start en stopt het alarm zelf, met een verschil tussen de aan- en uitgrens | `updateCo2()`, `updateTemp()`, `updateMq2()` |
+| Beveiligde communicatie | HTTPS; de melder controleert het certificaat van de server | `rootCertificaten` |
+| Gebruikers met rollen | Gewone gebruiker en admin, melders koppelen met een geheime QR-code | `login.php`, `koppel.php`, `admin.php` |
+| Externe dienst | Alarmmails via de API van Brevo | `stuurAlarmMail()` |
+| Uitgebreid dashboard | Trends, alarmgrens in de grafiek en filter per melder | `admin.php` |
+| Historiek | Grafieken van 24 uur en een tabel van 14 dagen | `dashBoard.php`, `admin.php` |
+| Docker | De website draait in een container | `Dockerfile` |
+| Automatisch uitrollen | Een push naar `main` zet de nieuwe versie online | Render |
 
-- Temperatuurmetingen.
-- eCO₂-metingen.
-- Alarmstatus en alarmreden.
-- Status van de melder.
-- Verbindingsstatus.
-- Historische meetgegevens.
-- De configureerbare CO₂-alarmdrempel.
+## Beperkingen
 
-De backend verzorgt ook de communicatie van instellingen terug naar de ESP32-S3, zodat de gebruiker bepaalde functies op afstand kan beheren.
-
-## 💻 Web Dashboard (dashBoard.php)
-
-Het webdashboard biedt een centraal overzicht van de werking en de meetgegevens van de brandmelder.
-
-### Belangrijkste functionaliteiten
-
-- **Actuele meetwaarden:** weergave van temperatuur en equivalente CO₂-concentratie.
-- **Historische grafieken:** visualisatie van de meetgegevens over de afgelopen 24 uur.
-- **Gemiddelde temperatuur:** de temperatuurweergave is gebaseerd op de beschikbare DHT20- en AHT20-metingen.
-- **Configureerbare CO₂-alarmdrempel:** de gebruiker kan via de website de gewenste CO₂-grenswaarde instellen. Deze instelling wordt naar de ESP32-S3 doorgestuurd en lokaal opgeslagen.
-- **Flikkervrije updates:** achtergrondverversing via de JavaScript Fetch API.
-- **Alarmmeldingen:** visuele waarschuwingen wanneer een alarm actief is.
-- **Alarmbeheer:** de melder kan via het dashboard ingeschakeld of uitgeschakeld worden.
-- **Systeemstatus:** opvolging van de online- of lokale status en de laatste communicatie met de ESP32-S3.
-
-De website en de microcontroller wisselen niet alleen meetgegevens uit, maar ook configuratie-instellingen. Hierdoor kan de gebruiker de werking van de fysieke melder gedeeltelijk op afstand beheren.
-
-## ⚙️ Installatie & Starten
-
-### 1. Aansluitschema
-<img width="1536" height="1024" alt="image" src="https://github.com/user-attachments/assets/744d378c-f745-4754-9f47-72ff95d1458f" />
-
-
-### 2. Arduino / ESP32 Firmware
-
-1. Open de C++-firmware in de Arduino IDE.
-2. Installeer de vereiste libraries:
-   - WiFi
-   - WiFiClientSecure
-   - WiFiManager
-   - HTTPClient
-   - Preferences
-   - Adafruit AHTX0
-   - ScioSense ENS160
-   - DHT20
-3. Controleer de pinconfiguratie en de aangesloten sensoren.
-4. Upload de firmware naar de ESP32-S3.
-5. Configureer de wifi via het WiFiManager-configuratieportaal indien er nog geen netwerkgegevens opgeslagen zijn.
-
-Bij de eerste configuratie maakt de ESP32-S3 een tijdelijk wifi-toegangspunt aan met de naam `ESP32_Brandmelder` en wachtwoord `12345678`.
-
-De CO₂-alarmdrempel staat standaard ingesteld op 1000 ppm. Een aangepaste waarde kan later via het dashboard ingesteld worden.
-
-### 3. Backend & Database
-
-1. Deploy de PHP-bestanden (`api.php` en `dashBoard.php`) op een geschikte hostingomgeving.
-2. Configureer de omgevingsvariabelen voor de verbinding met Neon PostgreSQL.
-3. Controleer of de backend JSON-berichten van de ESP32-S3 correct verwerkt.
-4. Controleer of de database de ontvangen meetgegevens opslaat.
-5. Controleer of de API de melderstatus en CO₂-alarmdrempel correct terugstuurt naar de ESP32-S3.
-
-### 4. Dashboard openen
-
-Open https://brand-melder.onrender.com/ via de browser om de actuele meetgegevens, historische grafieken en systeemstatus te bekijken.
-
-Via het dashboard kan de gebruiker de melder beheren en de CO₂-alarmdrempel aanpassen.
-
-## 👥 Team & Ontwikkeling
-
-Ontwikkeld in het kader van het vak IoT Technologie.
+- **eCO₂ is een schatting.** De ENS160 meet vluchtige stoffen en berekent daaruit een CO₂-waarde. Schoonmaakmiddel of parfum kan die waarde dus ook doen stijgen.
+- **De MQ-2 meet ook andere gassen** en is niet geijkt. Daarom tonen we volt en geen ppm.
+- **Metingen zonder wifi worden niet bewaard.** Het alarm zelf blijft wel werken.
+- **De melder werkt op netstroom** en heeft geen batterij.
