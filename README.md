@@ -45,7 +45,7 @@ De alarmgrens ligt telkens hoger dan de waarde waarop het alarm stopt. Zo gaat h
 
 ### Wat gebeurt er bij een alarm?
 
-1. De melder speelt meteen luid muziek en de rode LED's gaan aan.
+1. De melder speelt meteen luid ons eigen alarmlied en de rode LED's gaan aan. Het lied herhaalt tot het alarm stopt.
 2. Je hebt 60 seconden om het alarm met knop 1 te stoppen, bijvoorbeeld bij aangebrand eten.
 3. Stopt niemand het alarm, dan verschijnt het op het dashboard en krijgt iedereen die de melder gekoppeld heeft een mail.
 
@@ -163,7 +163,7 @@ docker run --env-file .env -p 8080:80 brand-melder
 
 ### 3. SD-kaart
 
-Zet 14 mp3-bestanden op een FAT32-kaart, met de namen `0001.mp3` tot `0014.mp3`. Kopieer ze één voor één in die volgorde: de DFPlayer nummert ze in de volgorde van kopiëren.
+Zet 15 mp3-bestanden op een FAT32-kaart, met de namen `0001.mp3` tot `0015.mp3`. De eerste 14 zijn gewone muziek, `0015.mp3` is het alarmlied. Ontbreekt dat, dan speelt bij een alarm een gewoon liedje. Kopieer ze één voor één in die volgorde: de DFPlayer nummert ze in de volgorde van kopiëren.
 
 ### 4. Melder (Arduino IDE)
 

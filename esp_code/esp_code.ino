@@ -70,7 +70,9 @@ const float MQ2_R2 = 10000.0f;
 // --- DFPLAYER CONFIGURATIE ---
 HardwareSerial mp3Serial(1);
 DFRobotDFPlayerMini dfPlayer;
-const int totaalAantalLiedjes = 14; 
+const int totaalAantalLiedjes = 14;   // gewone muziek: 0001.mp3 tot 0014.mp3
+const int ALARM_LIEDJE = 15;          // ons eigen lied (0015.mp3), speelt alleen bij een alarm
+bool alarmLiedjeOK = true;            // false als het niet op de SD-kaart staat: dan speelt een gewoon liedje
 const int ALARM_VOLUME = 25;   // alarm altijd luid (DFPlayer: 0-30), los van het dashboard
 
 unsigned long lastSongStart = 0;
@@ -602,6 +604,15 @@ void playRandomSong() {
   Serial.println(willekeurigNummer);
 }
 
+// Bij een alarm ons eigen lied. Staat het niet op de SD-kaart, dan een gewoon liedje: een alarm mag nooit stil zijn.
+void playAlarmSong() {
+  if (!alarmLiedjeOK) { playRandomSong(); return; }
+  lastSongStart = millis();
+  liedjeKlaar = false;
+  dfPlayer.play(ALARM_LIEDJE);
+  Serial.println(">>> [MP3] Alarmlied gestart.");
+}
+
 // ---------- KNOPPEN ----------
 // Geeft true zolang de knop (ontdenderd) ingedrukt is
 bool leesKnop(Knop& k, unsigned long now) {
@@ -693,7 +704,12 @@ void setup() {
     Serial.println("DFPlayer Mini kon niet worden gestart! Controleer de bedrading.");
   } else {
     Serial.println("DFPlayer Mini online!");
-    dfPlayer.volume(huidigVolume); 
+    dfPlayer.volume(huidigVolume);
+    int aantal = dfPlayer.readFileCounts();   // -1 = geen antwoord, dan proberen we het gewoon
+    if (aantal >= 0 && aantal < ALARM_LIEDJE) alarmLiedjeOK = false;
+    Serial.print("Aantal liedjes op de SD-kaart: ");
+    Serial.println(aantal);
+    if (!alarmLiedjeOK) Serial.println("LET OP: het alarmlied (0015.mp3) ontbreekt.");
   }
 
   preferences.begin("brandmelder", true);
@@ -838,20 +854,24 @@ void loop() {
 
   // DFPlayer laat weten wanneer een liedje is afgelopen
   if (dfPlayer.available()) {
-    if (dfPlayer.readType() == DFPlayerPlayFinished && now - lastSongStart > 2000) {   // 2 s: dubbele meldingen negeren
+    uint8_t soort = dfPlayer.readType();
+    int waarde = dfPlayer.read();
+    if (soort == DFPlayerPlayFinished && millis() - lastSongStart > 2000) {   // 2 s: dubbele meldingen negeren
+      liedjeKlaar = true;
+    }
+    // Alarmlied niet gevonden: meteen overschakelen op een gewoon liedje
+    if (soort == DFPlayerError && (waarde == FileIndexOut || waarde == FileMismatch) && alarmAan && alarmLiedjeOK) {
+      alarmLiedjeOK = false;
       liedjeKlaar = true;
     }
   }
 
   // ===== ALARM =====
   if (nieuwAlarmAan) {
-    // Nieuw liedje bij het begin van het alarm en telkens als het vorige liedje is afgelopen
-    if (!alarmAan || liedjeKlaar || (now - lastSongStart >= songIntervalMs)) {
-      playRandomSong();
+    // Alarmlied bij het begin van het alarm, en opnieuw telkens als het afgelopen is
+    if (!alarmAan || liedjeKlaar || (millis() - lastSongStart >= songIntervalMs)) {
+      playAlarmSong();
       localMusic = false;
-      liedjeKlaar = false;
-      lastSongStart = now;
-      Serial.println(">>> [ALARM] Volgend alarmliedje gestart.");
     }
   }
   // ===== MUZIEK VIA WEBSITE =====

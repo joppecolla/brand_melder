@@ -16,7 +16,7 @@ $onderdelen = [
     ['MQ-2', 'meet rook en gas', 7, 61],
     ['DHT20', 'meet temperatuur en vocht', 37, 13],
     ['ENS160 + AHT20', 'meet CO₂, temperatuur en vocht', 53, 4],
-    ['MP3-speler', 'speelt de 14 liedjes op de SD-kaart', 40, 33],
+    ['MP3-speler', 'speelt 14 liedjes en ons eigen alarmlied', 40, 33],
     ['Luidspreker', 'laat het alarm horen', 85, 31],
     ['ESP32-S3', 'verwerkt alles en stuurt het door via wifi', 63, 53],
     ['Knoppen', 'alarm stoppen, muziek en wifi', 43, 71],
