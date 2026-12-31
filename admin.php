@@ -83,7 +83,8 @@ foreach ($perMelder as $melder => $punten) {
 
 // ---------- Datatabel: alle CO₂-metingen van de laatste 14 dagen ----------
 $metingen = $pdo->query("SELECT melder_id, co2,
-                                to_char(created_at::timestamptz AT TIME ZONE 'Europe/Brussels', 'DD-MM-YYYY HH24:MI:SS') AS tijd, mq2_spanning, luchtvochtigheid
+                                to_char(created_at::timestamptz AT TIME ZONE 'Europe/Brussels', 'DD-MM-YYYY HH24:MI:SS') AS tijd, mq2_spanning, luchtvochtigheid,
+                                CASE WHEN alarm THEN 1 ELSE 0 END AS alarm   -- gaf de melder toen alarm?
                          FROM sensor_data
                          WHERE melder_id IS NOT NULL AND co2 >= 300
                            AND created_at::timestamptz >= now() - interval '14 days'
@@ -288,7 +289,8 @@ const weergave = document.getElementById('alarmWeergave');
 function toonAlarm() {
     weergave.innerHTML = `${alarm} <em>ppm</em>`;
     invoer.value = alarm;
-    tekenGrafiek(); vulTabel();}
+    tekenGrafiek();
+}
 function toonMelding(tekst, fout) {
     melding.textContent = tekst; melding.classList.toggle('fout', !!fout); melding.hidden = false;
 }
@@ -415,7 +417,7 @@ function toonMq2(volt) {
     mq2Alarm = volt;
     document.getElementById('mq2Weergave').innerHTML = `${volt} <em>V</em>`;
     mq2Invoer.value = volt;
-    tekenGrafiek(); vulTabel();
+    tekenGrafiek();
 }
 function toonMq2Melding(tekst, fout) {
     mq2Melding.textContent = tekst; mq2Melding.classList.toggle('fout', !!fout); mq2Melding.hidden = false;
@@ -562,23 +564,24 @@ filter.addEventListener('change', vulTabel);
 const metingen     = <?php echo json_encode($metingen); ?>;
 const tabelDevices = <?php echo json_encode((object)$tabelDevices); ?>;
 
+// Status = het alarm dat de melder toen zelf doorgaf. Een nieuwe alarmgrens verandert oude metingen dus niet.
 function vulTabel() {
     const rijen = metingen.filter(([melder]) => filter.value === 'alle' || filter.value === String(melder));
     let html = '', aantalAlarm = 0;
-    rijen.forEach(([melder, co2, tijd, gas, vocht]) => {
-        const boven = Number(co2) >= alarm || (gas !== null && Number(gas) >= mq2Alarm);
-        if (boven) aantalAlarm++;
-        html += `<tr${boven ? ' class="is-alarm"' : ''}>
+    rijen.forEach(([melder, co2, tijd, gas, vocht, inAlarm]) => {
+        const isAlarm = Number(inAlarm) === 1;
+        if (isAlarm) aantalAlarm++;
+        html += `<tr${isAlarm ? ' class="is-alarm"' : ''}>
             <td>${esc(tijd)}</td>
             <td><span class="dev-dot" style="background:${tabelDevices[melder] || '#6c757d'}"></span>${esc(namen[melder])}</td>
             <td><strong>${Number(co2)}</strong> ppm</td>
             <td>${gas === null ? '–' : `<strong>${Number(gas).toFixed(2)}</strong> V`}</td>
             <td>${vocht === null ? '–' : `<strong>${Number(vocht).toFixed(1)}</strong> %`}</td>
-            <td><span class="badge ${boven ? 'alarm' : 'ok'}">${boven ? 'Boven alarm' : 'OK'}</span></td>
+            <td><span class="badge ${isAlarm ? 'alarm' : 'ok'}">${isAlarm ? 'Alarm' : 'OK'}</span></td>
         </tr>`;
     });
     document.getElementById('tabelBody').innerHTML = html || '<tr><td colspan="6">Geen metingen in de laatste 14 dagen.</td></tr>';
-    document.getElementById('tabelTeller').textContent = `${rijen.length} metingen (14 dagen) • ${aantalAlarm} boven alarmwaarde`;
+    document.getElementById('tabelTeller').textContent = `${rijen.length} metingen (14 dagen) • ${aantalAlarm} tijdens een alarm`;
 }
 
 // ---------- Namen in de legende en de keuzelijst zetten ----------
@@ -590,6 +593,7 @@ function vernieuwNamen() {
 }
  
 vernieuwNamen();
+vulTabel();
 toonAlarm();
 laadAlarm();
 laadInterval();
