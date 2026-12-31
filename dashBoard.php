@@ -505,7 +505,6 @@ function lijngrafiek(array $lijnen, string $eenheid, string $id, array $labels):
                     <?php } ?>
 
                     <form method="post" class="regel" id="muziek-schakelaar">
-                        <input type="hidden" name="csrf" value="<?php echo csrfToken(); ?>">
                         <span>Muziek<small><?php echo $staat['muziek'] ? 'Speelt nu af' : 'Staat uit'; ?></small></span>
                         <?php if ($staat['muziek']) { ?>
                             <button name="actie" value="vorig" class="knop">Vorige</button>
@@ -514,6 +513,7 @@ function lijngrafiek(array $lijnen, string $eenheid, string $id, array $labels):
                         <?php } else { ?>
                             <button name="actie" value="muziek_aan" class="knop zwart">Start</button>
                         <?php } ?>
+                        <input type="hidden" name="csrf" value="<?php echo csrfToken(); ?>">
                     </form>
 
                     <form method="post" class="regel">
@@ -533,7 +533,7 @@ function lijngrafiek(array $lijnen, string $eenheid, string $id, array $labels):
                                oninput="volumeGetal.value = this.value" onchange="this.form.requestSubmit()">
                         <output id="volumeGetal" for="volume"><?php echo $actueelVolume; ?></output>
                     </form>
-                    <p class="uitleg">Een alarm klinkt altijd luid, ook als het volume laag staat.</p>
+                    <p class="uitleg">Het kan 15 seconden duren voor de melder reageert. Een alarm klinkt altijd luid, ook als het volume laag staat.</p>
 
                     <div id="bediening-info"><?php if ($bedieningInfo) { ?><p class="waarschuwing"><?php echo $bedieningInfo; ?></p><?php } ?></div>
                     <p class="waarschuwing" id="bediening-fout" role="alert" hidden>Dat is niet gelukt. Controleer je verbinding en probeer opnieuw.</p>
