@@ -77,9 +77,9 @@ $onderdelen = [
             <section class="home-tekst">
                 <h2>Wanneer gaat het alarm af?</h2>
                 <table>
-                    <tr><td>Rook of gas</td><td>boven 2,0 V op de MQ-2</td></tr>
+                    <tr><td>Rook of gas</td><td>boven 0,3 V op de MQ-2</td></tr>
                     <tr><td>Temperatuur</td><td>boven 35 °C</td></tr>
-                    <tr><td>CO₂</td><td>boven 1000 ppm</td></tr>
+                    <tr><td>CO₂ (geschat)</td><td>boven 1000 ppm</td></tr>
                 </table>
                 <p>Dit zijn de standaardwaarden. Alleen de admin kan de grens voor rook en CO₂ aanpassen.</p>
             </section>

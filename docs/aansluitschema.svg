@@ -1,0 +1,182 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1340 800" font-family="Arial, Helvetica, sans-serif" font-size="15" role="img" aria-label="Aansluitschema van de Brand-Melder">
+<style>.kop{font-weight:bold;font-size:17px}.groot{font-weight:bold;font-size:22px}.klein{font-size:13px}.net{font-weight:bold}text{stroke:none;fill:#1c1c1c}</style>
+<rect width="1340" height="800" fill="#fff"/>
+<g stroke="#1c1c1c" stroke-width="2" fill="none">
+<rect x="520" y="70" width="240" height="700" fill="#f4f4f1"/>
+<text x="640.0" y="105" text-anchor="middle" class="groot">ESP32-S3</text>
+<rect x="90" y="90" width="240" height="170" fill="#fff"/>
+<text x="210.0" y="114" text-anchor="middle" class="kop">ENS160 + AHT20</text>
+<text x="210.0" y="132" text-anchor="middle" class="klein">eCO₂, temperatuur, vocht</text>
+<text x="320" y="165" text-anchor="end">SDA</text>
+<path d="M330 160L520 160" stroke="#1c1c1c"/>
+<text x="530" y="165" text-anchor="start">GPIO 10</text>
+<text x="320" y="195" text-anchor="end">SCL</text>
+<path d="M330 190L520 190" stroke="#1c1c1c"/>
+<text x="530" y="195" text-anchor="start">GPIO 11</text>
+<text x="320" y="225" text-anchor="end">INT</text>
+<path d="M330 220L520 220" stroke="#1c1c1c"/>
+<text x="530" y="225" text-anchor="start">GPIO 7</text>
+<rect x="90" y="300" width="240" height="130" fill="#fff"/>
+<text x="210.0" y="324" text-anchor="middle" class="kop">DHT20</text>
+<text x="210.0" y="342" text-anchor="middle" class="klein">temperatuur, vocht</text>
+<text x="320" y="370" text-anchor="end">SDA</text>
+<path d="M330 365L520 365" stroke="#1c1c1c"/>
+<text x="530" y="370" text-anchor="start">GPIO 8</text>
+<text x="320" y="400" text-anchor="end">SCL</text>
+<path d="M330 395L520 395" stroke="#1c1c1c"/>
+<text x="530" y="400" text-anchor="start">GPIO 9</text>
+<rect x="90" y="470" width="240" height="130" fill="#fff"/>
+<text x="210.0" y="494" text-anchor="middle" class="kop">MQ-2</text>
+<text x="210.0" y="512" text-anchor="middle" class="klein">rook en gas</text>
+<text x="320" y="545" text-anchor="end">AO</text>
+<path d="M330 540L350 540" stroke="#1c1c1c"/>
+<rect x="350" y="533" width="44" height="14" fill="#fff"/>
+<text x="372" y="527" text-anchor="middle" class="klein">10 kΩ</text>
+<path d="M394 540L520 540" stroke="#1c1c1c"/>
+<text x="530" y="545" text-anchor="start">GPIO 6</text>
+<circle cx="440" cy="540" r="4" fill="#1c1c1c"/>
+<path d="M440 540L440 560" stroke="#1c1c1c"/>
+<rect x="433" y="560" width="14" height="40" fill="#fff"/>
+<text x="455" y="585" text-anchor="start" class="klein">10 kΩ</text>
+<path d="M440 600L440 616" stroke="#1c1c1c"/>
+<path d="M428 616L452 616" stroke="#1c1c1c"/>
+<path d="M432 620L448 620" stroke="#1c1c1c"/>
+<path d="M436 624L444 624" stroke="#1c1c1c"/>
+<text x="100" y="165" text-anchor="start">VCC</text>
+<path d="M60 160L90 160" stroke="#1c1c1c"/>
+<text x="54" y="165" text-anchor="end" class="net">3V3</text>
+<text x="100" y="195" text-anchor="start">GND</text>
+<path d="M60 190L90 190" stroke="#1c1c1c"/>
+<path d="M60 190L60 200" stroke="#1c1c1c"/>
+<path d="M48 200L72 200" stroke="#1c1c1c"/>
+<path d="M52 204L68 204" stroke="#1c1c1c"/>
+<path d="M56 208L64 208" stroke="#1c1c1c"/>
+<text x="100" y="370" text-anchor="start">VCC</text>
+<path d="M60 365L90 365" stroke="#1c1c1c"/>
+<text x="54" y="370" text-anchor="end" class="net">3V3</text>
+<text x="100" y="400" text-anchor="start">GND</text>
+<path d="M60 395L90 395" stroke="#1c1c1c"/>
+<path d="M60 395L60 405" stroke="#1c1c1c"/>
+<path d="M48 405L72 405" stroke="#1c1c1c"/>
+<path d="M52 409L68 409" stroke="#1c1c1c"/>
+<path d="M56 413L64 413" stroke="#1c1c1c"/>
+<text x="100" y="545" text-anchor="start">VCC</text>
+<path d="M60 540L90 540" stroke="#1c1c1c"/>
+<text x="54" y="545" text-anchor="end" class="net">5V</text>
+<text x="100" y="575" text-anchor="start">GND</text>
+<path d="M60 570L90 570" stroke="#1c1c1c"/>
+<path d="M60 570L60 580" stroke="#1c1c1c"/>
+<path d="M48 580L72 580" stroke="#1c1c1c"/>
+<path d="M52 584L68 584" stroke="#1c1c1c"/>
+<path d="M56 588L64 588" stroke="#1c1c1c"/>
+<text x="530" y="665" text-anchor="start">3V3</text>
+<path d="M490 660L520 660" stroke="#1c1c1c"/>
+<text x="484" y="665" text-anchor="end" class="net">3V3</text>
+<text x="530" y="700" text-anchor="start">5V</text>
+<path d="M490 695L520 695" stroke="#1c1c1c"/>
+<text x="484" y="700" text-anchor="end" class="net">5V</text>
+<text x="530" y="735" text-anchor="start">GND</text>
+<path d="M490 730L520 730" stroke="#1c1c1c"/>
+<path d="M490 730L490 740" stroke="#1c1c1c"/>
+<path d="M478 740L502 740" stroke="#1c1c1c"/>
+<path d="M482 744L498 744" stroke="#1c1c1c"/>
+<path d="M486 748L494 748" stroke="#1c1c1c"/>
+<rect x="960" y="90" width="170" height="170" fill="#fff"/>
+<text x="1045.0" y="114" text-anchor="middle" class="kop">DFPlayer Mini</text>
+<text x="1045.0" y="132" text-anchor="middle" class="klein">mp3-speler met SD-kaart</text>
+<text x="750" y="165" text-anchor="end">GPIO 18 (RX)</text>
+<path d="M760 160L960 160" stroke="#1c1c1c"/>
+<text x="970" y="165" text-anchor="start">TX</text>
+<text x="750" y="200" text-anchor="end">GPIO 17 (TX)</text>
+<path d="M760 195L840 195" stroke="#1c1c1c"/>
+<rect x="840" y="188" width="44" height="14" fill="#fff"/>
+<text x="862" y="182" text-anchor="middle" class="klein">R1</text>
+<path d="M884 195L960 195" stroke="#1c1c1c"/>
+<text x="970" y="200" text-anchor="start">RX</text>
+<text x="970" y="230" text-anchor="start">VCC</text>
+<path d="M930 225L960 225" stroke="#1c1c1c"/>
+<text x="924" y="230" text-anchor="end" class="net">5V</text>
+<text x="970" y="252" text-anchor="start">GND</text>
+<path d="M930 247L960 247" stroke="#1c1c1c"/>
+<path d="M930 247L930 257" stroke="#1c1c1c"/>
+<path d="M918 257L942 257" stroke="#1c1c1c"/>
+<path d="M922 261L938 261" stroke="#1c1c1c"/>
+<path d="M926 265L934 265" stroke="#1c1c1c"/>
+<rect x="1200" y="120" width="110" height="110" fill="#fff"/>
+<text x="1255.0" y="144" text-anchor="middle" class="kop">Luidspreker</text>
+<text x="1120" y="180" text-anchor="end">SPK1</text>
+<path d="M1130 175L1200 175" stroke="#1c1c1c"/>
+<text x="1120" y="210" text-anchor="end">SPK2</text>
+<path d="M1130 205L1200 205" stroke="#1c1c1c"/>
+<text x="750" y="335" text-anchor="end">GPIO 4</text>
+<path d="M760 330L840 330" stroke="#1c1c1c"/>
+<rect x="840" y="323" width="44" height="14" fill="#fff"/>
+<text x="862" y="317" text-anchor="middle" class="klein">R2</text>
+<path d="M884 330L930 330" stroke="#1c1c1c"/>
+<path d="M930 321L930 339L946 330Z" fill="#2f6fd0"/>
+<path d="M946 321L946 339" stroke="#1c1c1c"/>
+<path d="M946 330L1180 330" stroke="#1c1c1c"/>
+<text x="958" y="321" text-anchor="start" class="klein">blauw: melder actief</text>
+<text x="750" y="395" text-anchor="end">GPIO 5</text>
+<path d="M760 390L840 390" stroke="#1c1c1c"/>
+<rect x="840" y="383" width="44" height="14" fill="#fff"/>
+<text x="862" y="377" text-anchor="middle" class="klein">R3</text>
+<path d="M884 390L930 390" stroke="#1c1c1c"/>
+<path d="M930 381L930 399L946 390Z" fill="#2a9d5c"/>
+<path d="M946 381L946 399" stroke="#1c1c1c"/>
+<path d="M946 390L1180 390" stroke="#1c1c1c"/>
+<text x="958" y="381" text-anchor="start" class="klein">groen: wifi verbonden</text>
+<text x="750" y="455" text-anchor="end">GPIO 12</text>
+<path d="M760 450L840 450" stroke="#1c1c1c"/>
+<rect x="840" y="443" width="44" height="14" fill="#fff"/>
+<text x="862" y="437" text-anchor="middle" class="klein">R4</text>
+<path d="M884 450L930 450" stroke="#1c1c1c"/>
+<path d="M930 441L930 459L946 450Z" fill="#d6001c"/>
+<path d="M946 441L946 459" stroke="#1c1c1c"/>
+<path d="M946 450L1180 450" stroke="#1c1c1c"/>
+<text x="958" y="441" text-anchor="start" class="klein">rood: alarm</text>
+<rect x="840" y="493" width="44" height="14" fill="#fff"/>
+<text x="862" y="487" text-anchor="middle" class="klein">R5</text>
+<path d="M884 500L930 500" stroke="#1c1c1c"/>
+<path d="M930 491L930 509L946 500Z" fill="#d6001c"/>
+<path d="M946 491L946 509" stroke="#1c1c1c"/>
+<path d="M946 500L1180 500" stroke="#1c1c1c"/>
+<text x="958" y="491" text-anchor="start" class="klein">rood: alarm</text>
+<rect x="840" y="543" width="44" height="14" fill="#fff"/>
+<text x="862" y="537" text-anchor="middle" class="klein">R6</text>
+<path d="M884 550L930 550" stroke="#1c1c1c"/>
+<path d="M930 541L930 559L946 550Z" fill="#d6001c"/>
+<path d="M946 541L946 559" stroke="#1c1c1c"/>
+<path d="M946 550L1180 550" stroke="#1c1c1c"/>
+<text x="958" y="541" text-anchor="start" class="klein">rood: alarm</text>
+<path d="M800 450L800 550" stroke="#1c1c1c"/>
+<path d="M800 500L840 500" stroke="#1c1c1c"/>
+<path d="M800 550L840 550" stroke="#1c1c1c"/>
+<circle cx="800" cy="450" r="4" fill="#1c1c1c"/><circle cx="800" cy="500" r="4" fill="#1c1c1c"/>
+<text x="750" y="645" text-anchor="end">GPIO 16</text>
+<path d="M760 640L900 640" stroke="#1c1c1c"/>
+<circle cx="905" cy="640" r="5" fill="#fff"/><circle cx="955" cy="640" r="5" fill="#fff"/>
+<path d="M900 628L960 628" stroke="#1c1c1c"/>
+<path d="M930 628L930 620" stroke="#1c1c1c"/>
+<path d="M960 640L1180 640" stroke="#1c1c1c"/>
+<text x="980" y="631" text-anchor="start" class="klein">knop 1: alarm stoppen</text>
+<text x="750" y="715" text-anchor="end">GPIO 15</text>
+<path d="M760 710L900 710" stroke="#1c1c1c"/>
+<circle cx="905" cy="710" r="5" fill="#fff"/><circle cx="955" cy="710" r="5" fill="#fff"/>
+<path d="M900 698L960 698" stroke="#1c1c1c"/>
+<path d="M930 698L930 690" stroke="#1c1c1c"/>
+<path d="M960 710L1180 710" stroke="#1c1c1c"/>
+<text x="980" y="701" text-anchor="start" class="klein">knop 2: willekeurig liedje</text>
+<path d="M1180 330L1180 740" stroke="#1c1c1c"/>
+<circle cx="1180" cy="390" r="4" fill="#1c1c1c"/>
+<circle cx="1180" cy="450" r="4" fill="#1c1c1c"/>
+<circle cx="1180" cy="500" r="4" fill="#1c1c1c"/>
+<circle cx="1180" cy="550" r="4" fill="#1c1c1c"/>
+<circle cx="1180" cy="640" r="4" fill="#1c1c1c"/>
+<circle cx="1180" cy="710" r="4" fill="#1c1c1c"/>
+<path d="M1168 740L1192 740" stroke="#1c1c1c"/>
+<path d="M1172 744L1188 744" stroke="#1c1c1c"/>
+<path d="M1176 748L1184 748" stroke="#1c1c1c"/>
+<text x="1200" y="750" text-anchor="start">GND</text>
+</g>
+</svg>
