@@ -511,6 +511,15 @@ try {
         $st->execute([(int)$naar, $melderId, (int)$van]);
         $old = bedieningVan($pdo, $melderId, $old);
     }
+
+    // Knop 1 stopte de muziek. Koos iemand intussen een ander liedje, dan blijft de muziek aan.
+    $gestopt = meetwaarde($in, 'muziek_stop', 0, 99);
+    if ($melderId !== null && $gestopt !== null) {
+        $st = $pdo->prepare("UPDATE melder_bediening SET muziek = false WHERE melder_id = ? AND muziek = true AND COALESCE(gekozen_liedje, 0) = ?");
+        $st->execute([$melderId, (int)$gestopt]);
+        if ($st->rowCount() > 0) { meld($pdo, 'Muziek gestopt met knop 1', 'info', $melderId); }
+        $old = bedieningVan($pdo, $melderId, $old);
+    }
     echo json_encode([
         'ok' => true,
         'versie' => 2,   // vanaf 2 kan de server oude metingen en 'volgend liedje' verwerken

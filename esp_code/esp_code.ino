@@ -129,6 +129,7 @@ int laatsteLiedje = 0;   // om niet twee keer hetzelfde liedje achter elkaar te 
 int vorigGekozenLiedje = -1; 
 int liedjeVan = 0;       // melder ging zelf van dit liedje ...
 int liedjeNaar = 0;      // ... naar dit liedje; 0 = de server weet het al
+bool muziekGestopt = false;   // muziek gestopt met knop 1, nog door te geven aan de website
 int huidigVolume = 25;
 int vorigVolume = -1;
 
@@ -376,6 +377,7 @@ String statusFields(const char* status, bool alarm, bool gedempt) {
   s += ",\"gedempt\":" + String(gedempt ? "true" : "false");
   s += ",\"reden\":\"" + String(alarm ? alarmReden() : "") + "\"";
   if (liedjeVan > 0) s += ",\"liedje_van\":" + String(liedjeVan) + ",\"liedje_naar\":" + String(liedjeNaar);
+  if (muziekGestopt) s += ",\"muziek_stop\":" + String(gekozenLiedje);   // met het liedje erbij: een nieuwere keuze op de website wint
   s += ",\"status\":\"" + String(status) + "\"";
   return s;
 }
@@ -440,8 +442,11 @@ bool postJson(const String& body, int wachttijdMs = 3000) {
     }
 
     // Gekozen liedje. De server kent nu ook ons 'volgend liedje', of iemand koos intussen een ander
-    gekozenLiedje = (int)jsonGetal(response, "gekozen_liedje", gekozenLiedje);
+    int nieuwLiedje = (int)jsonGetal(response, "gekozen_liedje", gekozenLiedje);
+    if (nieuwLiedje != gekozenLiedje) remoteGeannuleerd = false;   // na knop 1 een ander liedje gekozen: weer spelen
+    gekozenLiedje = nieuwLiedje;
     liedjeVan = 0;
+    muziekGestopt = false;
 
     // Volume (tijdens een alarm blijft het alarmvolume staan)
     huidigVolume = constrain((int)jsonGetal(response, "volume", huidigVolume), 0, 30);
@@ -654,7 +659,11 @@ void knop1Annuleer() {
     snoozeStart = millis();
   }
   localMusic = false;
-  if (remoteMusic) remoteGeannuleerd = true;   // dashboard-muziek niet automatisch herstarten
+  if (remoteMusic) {
+    remoteGeannuleerd = true;       // dashboard-muziek niet automatisch herstarten
+    muziekGestopt = true;           // en de website meteen laten weten dat de muziek uit is
+    lastPing = millis() - pingIntervalMs;
+  }
   dfPlayer.pause();
 }
 
