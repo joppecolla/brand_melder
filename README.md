@@ -129,6 +129,19 @@ De spanningsdeler halveert de spanning van de MQ-2, omdat een pin van de ESP32 m
 | R2 tot R6 (alle LED's) | 330 Ω |
 | Spanningsdeler van de MQ-2 | 2 x 10 kΩ |
 
+### Voeding
+
+De melder krijgt stroom via een voedingsbord met batterijen. Valt de stroom uit, dan schakelt dat bord over op de batterijen en blijft de melder meten en alarm geven.
+
+Onder de ESP32 zit een jumper:
+
+| Jumper | Functie |
+|---|---|
+| Erop | De ESP32 krijgt stroom van het voedingsbord (normaal gebruik) |
+| Eraf | De ESP32 krijgt stroom van de pc via de COM-poort, om te flashen of mee te lezen |
+
+Haal de jumper er altijd af voor je de USB-kabel aansluit. Zo krijgt de ESP32 nooit stroom van twee kanten.
+
 ## Installatie
 
 ### 1. Database (Neon)
@@ -181,7 +194,7 @@ Zet 15 mp3-bestanden op een FAT32-kaart, met de namen `0001.mp3` tot `0015.mp3`.
 3. Open [`esp_code/esp_code.ino`](esp_code/esp_code.ino).
 4. Geef elke melder een eigen nummer bij `#define melder_id`. Controleer dit voor elke upload.
 5. Gebruik je een eigen website? Pas dan `serverUrl` aan.
-6. Upload de code. Laat **Erase All Flash Before Sketch Upload** uit staan, anders vergeet de melder zijn wifi en sleutel.
+6. Haal de jumper onder de ESP32 eraf, sluit de USB-kabel aan op de COM-poort en upload de code. Laat **Erase All Flash Before Sketch Upload** uit staan, anders vergeet de melder zijn wifi en sleutel. Trek daarna de kabel uit en zet de jumper terug.
 7. Verbind met het wifi-netwerk `ESP32_Brandmelder` en kies jouw wifi. Het wachtwoord staat bovenaan in de code bij `PORTAAL_WACHTWOORD`.
 
 ### 5. Melder koppelen
@@ -300,6 +313,7 @@ De server antwoordt met de instellingen voor die melder:
 | Externe dienst | Alarmmails via de API van Brevo | `stuurAlarmMail()` |
 | Metingen bewaren zonder verbinding | De melder onthoudt tot 720 metingen en stuurt ze later na met het juiste tijdstip | `stuurBufferNa()`, `bewaarMeting()` |
 | Beveiligde sensornode | Geheime sleutel per melder, toegelaten door de admin | `laadSleutel()`, `sleutelKlopt()` |
+| Noodvoeding | Batterijen nemen over bij een stroompanne | Voedingsbord |
 | Zelfherstel | Een watchdog herstart de melder als hij 60 seconden vastloopt; de wifi blijft hij zelf opnieuw proberen | `startWatchdog()`, `loop()` |
 | Uitgebreid dashboard | Trends, alarmgrens in de grafiek en filter per melder | `admin.php` |
 | Historiek | Grafieken van 24 uur en een tabel van 14 dagen | `dashBoard.php`, `admin.php` |
@@ -310,5 +324,5 @@ De server antwoordt met de instellingen voor die melder:
 
 - **eCO₂ is een schatting.** De ENS160 meet vluchtige stoffen en berekent daaruit een CO₂-waarde. Schoonmaakmiddel of parfum kan die waarde dus ook doen stijgen.
 - **De MQ-2 meet ook andere gassen** en is niet geijkt. Daarom tonen we volt en geen ppm.
-- **Metingen zonder wifi zitten in het werkgeheugen van de melder.** Bij een meting om de 2 minuten is er plaats voor 24 uur. Valt de stroom weg voor ze verstuurd zijn, dan zijn ze verloren.
-- **De melder werkt op netstroom** en heeft geen batterij.
+- **Metingen zonder wifi zitten in het werkgeheugen van de melder.** Bij een meting om de 2 minuten is er plaats voor 24 uur. Start de melder opnieuw op voor ze verstuurd zijn, dan zijn ze verloren.
+- **De melder meet zijn batterijniveau niet.** Op het dashboard zie je dus niet hoe vol de batterijen zijn of dat de stroom uitgevallen is.
