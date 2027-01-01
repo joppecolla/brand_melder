@@ -462,7 +462,7 @@ function lijngrafiek(array $lijnen, string $eenheid, string $id, array $labels):
                     <?php } ?>
 
                     <form method="post" class="regel" id="muziek-schakelaar">
-                        <span>Muziek<small><?php echo $staat['muziek'] ? 'Speelt nu af' : 'Staat uit'; ?></small></span>
+                        <span>Muziek<small><?php echo $staat['muziek'] ? 'Liedje ' . $actueelLiedje . ' speelt nu' : 'Staat uit'; ?></small></span>
                         <?php if ($staat['muziek']) { ?>
                             <button name="actie" value="vorig" class="knop">Vorige</button>
                             <button name="actie" value="volgend" class="knop">Volgende</button>
@@ -630,6 +630,15 @@ function lijngrafiek(array $lijnen, string $eenheid, string $id, array $labels):
         });
     }
 
+    // Het liedje kan ook op de melder zelf veranderen. Een keuze die nog niet verstuurd is, blijft staan.
+    let bekendLiedje = document.getElementById('liedje').value;
+    function werkLiedjeBij(doc) {
+        const keuze = document.getElementById('liedje');
+        const nieuw = doc.getElementById('liedje').value;
+        if (keuze.value === bekendLiedje) keuze.value = nieuw;
+        bekendLiedje = nieuw;
+    }
+
     async function haalPagina(url, opties = {}) {
         const antwoord = await fetch(url, { cache: 'no-store', ...opties });
         if (!antwoord.ok) throw new Error('Server gaf ' + antwoord.status);
@@ -660,7 +669,7 @@ function lijngrafiek(array $lijnen, string $eenheid, string $id, array $labels):
                     const knoppen = document.getElementById('muziek-schakelaar');
                     (knoppen.querySelector(`[value="${focus}"]`) || knoppen.querySelector('.zwart')).focus();
                 }
-                if (actie !== 'volume') document.getElementById('liedje').value = doc.getElementById('liedje').value;
+                if (actie !== 'volume') document.getElementById('liedje').value = bekendLiedje = doc.getElementById('liedje').value;
                 if (!actie) {
                     document.getElementById('volume').value = doc.getElementById('volume').value;
                     document.getElementById('volumeGetal').value = doc.getElementById('volume').value;
@@ -678,7 +687,10 @@ function lijngrafiek(array $lijnen, string $eenheid, string $id, array $labels):
         try {
             await wachtrij;
             const doc = await haalPagina(location.pathname + '?t=' + Date.now());
-            if (nr === laatsteActie) werkBij(doc);    // anders zijn deze gegevens al verouderd
+            if (nr === laatsteActie) {    // anders zijn deze gegevens al verouderd
+                werkBij(doc);
+                werkLiedjeBij(doc);
+            }
         } catch (error) {
             console.error('Fout bij achtergrond-update:', error);
         }
