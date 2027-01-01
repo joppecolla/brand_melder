@@ -520,6 +520,16 @@ try {
         if ($st->rowCount() > 0) { meld($pdo, 'Muziek gestopt met knop 1', 'info', $melderId); }
         $old = bedieningVan($pdo, $melderId, $old);
     }
+
+    // Knop 2 startte een willekeurig liedje op de melder
+    $gestart = meetwaarde($in, 'muziek_start', 1, 14);
+    if ($melderId !== null && $gestart !== null) {
+        $speeldeAl = pgBool($old['muziek']);
+        $st = $pdo->prepare("UPDATE melder_bediening SET muziek = true, gekozen_liedje = ? WHERE melder_id = ?");
+        $st->execute([(int)$gestart, $melderId]);
+        if (!$speeldeAl) { meld($pdo, 'Muziek gestart met knop 2', 'info', $melderId); }
+        $old = bedieningVan($pdo, $melderId, $old);
+    }
     echo json_encode([
         'ok' => true,
         'versie' => 2,   // vanaf 2 kan de server oude metingen en 'volgend liedje' verwerken

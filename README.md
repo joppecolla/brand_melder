@@ -54,7 +54,7 @@ De alarmgrens ligt telkens hoger dan de waarde waarop het alarm stopt. Zo gaat h
 | Knop | Functie |
 |---|---|
 | Knop 1 | Stopt het alarm vijf minuten lang en stopt de muziek, ook op de website |
-| Knop 2 | Speelt een willekeurig liedje (niet tijdens een alarm) |
+| Knop 2 | Speelt een willekeurig liedje, ook zichtbaar op de website (niet tijdens een alarm) |
 | Knop 1 + 2 | Zet de wifi aan of uit; de melder blijft meten en alarm geven |
 
 ### LED's

@@ -101,6 +101,7 @@ float mq2SensorSpanning = 0.0f;
 // Systeemstatus
 bool onlineModus = true;           
 bool internetVerbonden = false;
+String wifiNaam, wifiCode;      // laatst gebruikte wifi, om na "wifi uit" opnieuw te verbinden
 int  serverVersie = 0;             // vanaf 2 kan de server oude metingen en "volgend liedje" verwerken
 char sleutel[33] = "";             // geheime sleutel van deze melder, bij de eerste start gemaakt en bewaard in het flashgeheugen
 WiFiManager wm;
@@ -377,7 +378,8 @@ String statusFields(const char* status, bool alarm, bool gedempt) {
   s += ",\"gedempt\":" + String(gedempt ? "true" : "false");
   s += ",\"reden\":\"" + String(alarm ? alarmReden() : "") + "\"";
   if (liedjeVan > 0) s += ",\"liedje_van\":" + String(liedjeVan) + ",\"liedje_naar\":" + String(liedjeNaar);
-  if (muziekGestopt) s += ",\"muziek_stop\":" + String(gekozenLiedje);   // met het liedje erbij: een nieuwere keuze op de website wint
+  if (localMusic) s += ",\"muziek_start\":" + String(laatsteLiedje);   // gestart met knop 2: ook op de website tonen
+  else if (muziekGestopt) s += ",\"muziek_stop\":" + String(gekozenLiedje);   // met het liedje erbij: een nieuwere keuze op de website wint
   s += ",\"status\":\"" + String(status) + "\"";
   return s;
 }
@@ -423,6 +425,16 @@ bool postJson(const String& body, int wachttijdMs = 3000) {
     lastPing = millis();
 
     serverVersie = (int)jsonGetal(response, "versie", 0);
+
+    // De website kent de muziek van knop 2 nu ook: vanaf hier gewoon verder als muziek via de website
+    if (localMusic && response.indexOf("\"muziek\":true") != -1 && (int)jsonGetal(response, "gekozen_liedje", 0) == laatsteLiedje) {
+      localMusic = false;
+      remoteMusic = true;
+      remoteGeannuleerd = false;
+      musicStarted = true;
+      gekozenLiedje = laatsteLiedje;
+      vorigGekozenLiedje = laatsteLiedje;   // het speelt al, niet opnieuw beginnen
+    }
 
     if (response.indexOf("\"muziek\":true") != -1) {
       if (!remoteMusic) {
@@ -630,23 +642,37 @@ bool leesKnop(Knop& k, unsigned long now) {
   return k.stabiel;
 }
 
+// WiFiManager bewaart de wifi niet meer zodra die helemaal uitgaat, daarom onthouden we ze zelf
+void onthoudWifi() {
+  if (WiFi.status() != WL_CONNECTED) return;
+  wifiNaam = WiFi.SSID();
+  wifiCode = WiFi.psk();
+}
+
+void verbindWifi() {
+  WiFi.mode(WIFI_STA);
+  if (wifiNaam.length() > 0) WiFi.begin(wifiNaam.c_str(), wifiCode.c_str());
+  else WiFi.begin();
+}
+
 // Knop 1 + 2: wifi aan/uit
 void wifiWissel() {
   onlineModus = !onlineModus;
   if (wm.getConfigPortalActive()) wm.stopConfigPortal();
   if (!onlineModus) {
     Serial.println(">>> [KNOP 1+2] LOKALE MODUS (WiFi uit).");
+    onthoudWifi();
     if (WiFi.status() == WL_CONNECTED) sendPing("lokaal");   // dashboard laten weten
     WiFi.disconnect(true);
     WiFi.mode(WIFI_OFF);
     internetVerbonden = false;
   } else {
     Serial.println(">>> [KNOP 1+2] Online modus. Verbinden met WiFi...");
-    WiFi.mode(WIFI_STA);
-    WiFi.begin();
+    verbindWifi();
     unsigned long startConnect = millis();
     while (WiFi.status() != WL_CONNECTED && millis() - startConnect < 5000) delay(100);
     internetVerbonden = (WiFi.status() == WL_CONNECTED);
+    Serial.println(internetVerbonden ? ">>> [WIFI] Verbonden." : ">>> [WIFI] Nog niet verbonden, we blijven proberen.");
     if (internetVerbonden) sendPing("online");
   }
 }
@@ -675,7 +701,10 @@ void knop2Muziek() {
   }
   Serial.println(">>> [KNOP 2] Willekeurig liedje (geen alarm).");
   localMusic = true;
+  muziekGestopt = false;
+  liedjeVan = 0;
   playRandomSong();
+  lastPing = millis() - pingIntervalMs;   // de website meteen laten weten
 }
 
 // Leest de sleutel uit het flashgeheugen, of maakt er bij de eerste start één.
@@ -978,8 +1007,8 @@ void loop() {
   }
   else if (onlineModus && WiFi.status() != WL_CONNECTED && now - lastReconnect >= 10000) {
     lastReconnect = now;
-    WiFi.mode(WIFI_STA);
-    WiFi.begin();   
+    Serial.println(">>> [WIFI] Opnieuw verbinden...");
+    verbindWifi();
   }
 
   if (onlineModus && WiFi.status() == WL_CONNECTED && millis() - lastPing >= pingIntervalMs) {   // millis(): lastPing kan net na "now" gezet zijn
