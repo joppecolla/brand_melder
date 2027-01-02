@@ -41,11 +41,11 @@ De ESP32 beslist zelf of er alarm is. Hij heeft daar geen wifi of server voor no
 
 De alarmgrens ligt telkens hoger dan de waarde waarop het alarm stopt. Zo gaat het alarm niet voortdurend aan en uit rond de grens.
 
-**De MQ-2 geeft in schone lucht bijna 0 V.** Dat is normaal bij onze opstelling. Bij rook stijgt de spanning. Daarom ligt de grens op 0,3 V. Een nieuwe melder start met 2,0 V uit de code en neemt 0,3 V over bij zijn eerste contact met de server. Verbind hem dus eerst met wifi. De sensor moet na het opstarten 3 minuten opwarmen en geeft in die tijd geen alarm.
+**De MQ-2 geeft in schone lucht bijna 0 V.** Dat is normaal bij onze opstelling. Bij rook stijgt de spanning. Daarom ligt de grens op 0,3 V. De melder meet rook elke seconde en geeft alarm na drie metingen na elkaar boven de grens, zodat één piek geen vals alarm geeft. De sensor moet na het opstarten 3 minuten opwarmen en geeft in die tijd geen alarm. De CO₂-sensor (ENS160) warmt ook 3 minuten op en geeft dan evenmin alarm, want hij kan in die tijd te hoge waarden meten. Het temperatuuralarm werkt wel meteen.
 
 ### Wat gebeurt er bij een alarm?
 
-1. De melder speelt meteen luid muziek en de rode LED's gaan aan.
+1. De melder speelt meteen luid ons eigen alarmlied en de rode LED's gaan aan. Het lied herhaalt tot het alarm stopt.
 2. Je hebt 60 seconden om het alarm met knop 1 te stoppen, bijvoorbeeld bij aangebrand eten.
 3. Stopt niemand het alarm, dan verschijnt het op het dashboard en krijgt iedereen die de melder gekoppeld heeft een mail.
 
@@ -53,9 +53,9 @@ De alarmgrens ligt telkens hoger dan de waarde waarop het alarm stopt. Zo gaat h
 
 | Knop | Functie |
 |---|---|
-| Knop 1 | Stopt het alarm vijf minuten lang en stopt de muziek |
-| Knop 2 | Speelt een willekeurig liedje (niet tijdens een alarm) |
-| Knop 1 + 2 | Zet de wifi aan of uit; de melder blijft meten en alarm geven |
+| Knop 1 | Stopt het alarm vijf minuten lang en stopt de muziek, ook op de website. Komt er intussen een ander gevaar bij, dan gaat het alarm toch opnieuw af |
+| Knop 2 | Speelt een willekeurig liedje, ook zichtbaar op de website (niet tijdens een alarm) |
+| Knop 1 + 2 | Zet de wifi aan of uit; de melder blijft meten en alarm geven, maar stuurt bewust geen mails, ook niet achteraf |
 
 ### LED's
 
@@ -129,6 +129,19 @@ De spanningsdeler halveert de spanning van de MQ-2, omdat een pin van de ESP32 m
 | R2 tot R6 (alle LED's) | 330 Ω |
 | Spanningsdeler van de MQ-2 | 2 x 10 kΩ |
 
+### Voeding
+
+De melder krijgt stroom via een voedingsbord met batterijen. Valt de stroom uit, dan schakelt dat bord over op de batterijen en blijft de melder meten en alarm geven.
+
+Onder de ESP32 zit een jumper:
+
+| Jumper | Functie |
+|---|---|
+| Erop | De ESP32 krijgt stroom van het voedingsbord (normaal gebruik) |
+| Eraf | De ESP32 krijgt stroom van de pc via de COM-poort, om te flashen of mee te lezen |
+
+Haal de jumper er altijd af voor je de USB-kabel aansluit. Zo krijgt de ESP32 nooit stroom van twee kanten.
+
 ## Installatie
 
 ### 1. Database (Neon)
@@ -163,7 +176,7 @@ docker run --env-file .env -p 8080:80 brand-melder
 
 ### 3. SD-kaart
 
-Zet 14 mp3-bestanden op een FAT32-kaart, met de namen `0001.mp3` tot `0014.mp3`. Kopieer ze één voor één in die volgorde: de DFPlayer nummert ze in de volgorde van kopiëren.
+Zet 15 mp3-bestanden op een FAT32-kaart, met de namen `0001.mp3` tot `0015.mp3`. De eerste 14 zijn gewone muziek, `0015.mp3` is het alarmlied. Ontbreekt dat, dan speelt bij een alarm een gewoon liedje. Kopieer ze één voor één in die volgorde: de DFPlayer nummert ze in de volgorde van kopiëren.
 
 ### 4. Melder (Arduino IDE)
 
@@ -179,15 +192,25 @@ Zet 14 mp3-bestanden op een FAT32-kaart, met de namen `0001.mp3` tot `0014.mp3`.
 | DFRobotDFPlayerMini | 1.0.6 |
 
 3. Open [`esp_code/esp_code.ino`](esp_code/esp_code.ino).
-4. Geef elke melder een eigen nummer bij `#define melder_id`.
+4. Geef elke melder een eigen nummer bij `#define melder_id`. Controleer dit voor elke upload.
 5. Gebruik je een eigen website? Pas dan `serverUrl` aan.
-6. Upload de code.
-7. Verbind met het wifi-netwerk `ESP32_Brandmelder` en kies jouw wifi. Het wachtwoord staat in de code bij `wm.autoConnect`.
+6. Haal de jumper onder de ESP32 eraf, sluit de USB-kabel aan op de COM-poort en upload de code. Laat **Erase All Flash Before Sketch Upload** uit staan, anders vergeet de melder zijn wifi en sleutel. Trek daarna de kabel uit en zet de jumper terug.
+7. Verbind met het wifi-netwerk `ESP32_Brandmelder` en kies jouw wifi. Het wachtwoord staat bovenaan in de code bij `PORTAAL_WACHTWOORD`.
 
 ### 5. Melder koppelen
 
 1. Maak als admin een QR-code voor het melder-ID op de pagina **QR-codes** en kleef die op de melder.
 2. Scan de code met je gsm en log in. De melder staat nu op je dashboard.
+
+### 6. Melder beveiligen met een sleutel
+
+Elke melder maakt bij de eerste start zelf een geheime sleutel. Zolang de website die sleutel niet kent, aanvaardt ze ook berichten zonder sleutel. Zo blijft een melder met oudere code gewoon werken.
+
+1. Zorg dat de melder online is met de nieuwe code.
+2. Klik als admin op de pagina **QR-codes** bij die melder op **Nieuwe sleutel toelaten**.
+3. Herlaad de pagina na een halve minuut. Er staat dan **Beveiligd met een sleutel**.
+
+Vanaf dan weigert de website berichten voor deze melder zonder de juiste sleutel. Zet je oudere code terug, klik dan eerst op **Sleutel verwijderen**.
 
 ## Website
 
@@ -196,8 +219,8 @@ Zet 14 mp3-bestanden op een FAT32-kaart, met de namen `0001.mp3` tot `0014.mp3`.
 | Pagina | Wat je er doet |
 |---|---|
 | **Dashboard** | Laatste metingen per melder, grafieken van de laatste 24 uur, meldingen, muziek, liedje en volume, melders een naam geven of ontkoppelen |
-| **Admin** | Alarmgrenzen en verzendinterval instellen, grafiek van alle melders en een tabel met de metingen van de laatste 14 dagen, te filteren per melder |
-| **QR-codes** | Koppelcodes maken, vernieuwen en afdrukken (alleen admin) |
+| **Admin** | Alarmgrenzen en verzendinterval instellen, grafiek van alle melders over 24 uur of 7 dagen en een tabel met de metingen van de laatste 14 dagen, te filteren per melder |
+| **QR-codes** | Koppelcodes maken, vernieuwen en afdrukken, melders beveiligen met een sleutel (alleen admin) |
 
 Een gewone gebruiker ziet alleen de melders die hij zelf gekoppeld heeft.
 
@@ -208,6 +231,7 @@ Valt een melder weg tijdens een alarm, dan blijft het alarm op het dashboard sta
 - Wachtwoorden worden gehasht bewaard. Na 10 foute pogingen is een e-mailadres 15 minuten geblokkeerd.
 - De sessiecookie gaat alleen over HTTPS en is niet leesbaar voor JavaScript.
 - Formulieren hebben een geheim token, zodat een andere website ze niet namens jou kan versturen.
+- Elke melder kan zijn eigen geheime sleutel hebben. De database bewaart alleen de hash. Een vreemde kan dan geen valse metingen of alarmen sturen.
 - Onmogelijke metingen worden niet bewaard. Een alarm gaat altijd door.
 - De details van een fout staan alleen in de log van de server.
 - De wachtwoorden en sleutels van de website staan in omgevingsvariabelen, niet in de code.
@@ -231,11 +255,14 @@ De melder stuurt een `POST` met JSON naar `api.php`:
 }
 ```
 
+De sleutel van de melder zit in de header `X-Melder-Sleutel`. Na een periode zonder wifi stuurt de melder de gemiste metingen na in een lijst `oud`, telkens met `leeftijd`: het aantal seconden sinds de meting.
+
 De server antwoordt met de instellingen voor die melder:
 
 ```json
 {
   "ok": true,
+  "versie": 2,
   "melder": true,
   "muziek": false,
   "gekozen_liedje": 1,
@@ -256,6 +283,7 @@ De server antwoordt met de instellingen voor die melder:
 | `gebruikers` | Accounts, met gehasht wachtwoord |
 | `login_pogingen` | Foute logins van de laatste 15 minuten |
 | `melder_koppel` | Geheime koppelcode per melder, voor de QR-code |
+| `melder_sleutel` | Hash van de geheime sleutel per melder |
 | `melder_namen` | De naam die een gebruiker aan zijn melder geeft |
 
 ### Mappen en bestanden
@@ -283,8 +311,12 @@ De server antwoordt met de instellingen voor die melder:
 | Beveiligde communicatie | HTTPS; de melder controleert het certificaat van de server | `rootCertificaten` |
 | Gebruikers met rollen | Gewone gebruiker en admin, melders koppelen met een geheime QR-code | `login.php`, `koppel.php`, `admin.php` |
 | Externe dienst | Alarmmails via de API van Brevo | `stuurAlarmMail()` |
+| Metingen bewaren zonder verbinding | De melder onthoudt tot 720 metingen en stuurt ze later na met het juiste tijdstip | `stuurBufferNa()`, `bewaarMeting()` |
+| Beveiligde sensornode | Geheime sleutel per melder, toegelaten door de admin | `laadSleutel()`, `sleutelKlopt()` |
+| Noodvoeding | Batterijen nemen over bij een stroompanne | Voedingsbord |
+| Zelfherstel | Een watchdog herstart de melder als hij 60 seconden vastloopt; wifi, sensoren en mp3-speler blijft hij zelf opnieuw proberen | `startWatchdog()`, `herstelSensoren()`, `herstelMp3()` |
 | Uitgebreid dashboard | Trends, alarmgrens in de grafiek en filter per melder | `admin.php` |
-| Historiek | Grafieken van 24 uur en een tabel van 14 dagen | `dashBoard.php`, `admin.php` |
+| Historiek | Grafieken van 24 uur en 7 dagen en een tabel van 14 dagen | `dashBoard.php`, `admin.php` |
 | Docker | De website draait in een container | `Dockerfile` |
 | Automatisch uitrollen | Een push naar `main` zet de nieuwe versie online | Render |
 
@@ -292,5 +324,5 @@ De server antwoordt met de instellingen voor die melder:
 
 - **eCO₂ is een schatting.** De ENS160 meet vluchtige stoffen en berekent daaruit een CO₂-waarde. Schoonmaakmiddel of parfum kan die waarde dus ook doen stijgen.
 - **De MQ-2 meet ook andere gassen** en is niet geijkt. Daarom tonen we volt en geen ppm.
-- **Metingen zonder wifi worden niet bewaard.** Het alarm zelf blijft wel werken.
-- **De melder werkt op netstroom** en heeft geen batterij.
+- **Metingen zonder wifi zitten in het werkgeheugen van de melder.** Bij een meting om de 2 minuten is er plaats voor 24 uur. Start de melder opnieuw op voor ze verstuurd zijn, dan zijn ze verloren.
+- **De melder meet zijn batterijniveau niet.** Op het dashboard zie je dus niet hoe vol de batterijen zijn of dat de stroom uitgevallen is.

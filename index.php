@@ -7,19 +7,22 @@ $balk = [
     'Als je slaapt, ruik je geen rook',
     'Test je rookmelder elke maand',
     'De Brand-Melder werkt ook zonder wifi',
+    'Stroom weg? De Brand-Melder gaat verder op zijn batterijen',
     'Hang op elke verdieping minstens één rookmelder',
     'Vervang je rookmelder na 10 jaar',
     'Brand? Ga naar buiten en bel 112',
 ];
-// Onderdelen op de foto: naam, wat het doet, plaats van het nummer (% van links, % van boven)
+// Onderdelen op de foto: naam, wat het doet, plaats van het nummer (% van links, % van boven), eventueel een tweede plaats
 $onderdelen = [
-    ['MQ-2', 'meet rook en gas', 7, 61],
-    ['DHT20', 'meet temperatuur en vocht', 37, 13],
-    ['ENS160 + AHT20', 'meet CO₂, temperatuur en vocht', 53, 4],
-    ['MP3-speler', 'speelt de 14 liedjes op de SD-kaart', 40, 33],
-    ['Luidspreker', 'laat het alarm horen', 85, 31],
-    ['ESP32-S3', 'verwerkt alles en stuurt het door via wifi', 63, 53],
-    ['Knoppen', 'alarm stoppen, muziek en wifi', 43, 71],
+    ['MQ-2', 'meet rook en gas', 43, 79],
+    ['DHT20', 'meet temperatuur en vocht', 18.7, 61],
+    ['ENS160 + AHT20', 'meet CO₂, temperatuur en vocht', 12.5, 48],
+    ['MP3-speler', 'speelt 14 liedjes en ons eigen alarmlied', 25, 57],
+    ['Luidspreker', 'laat het alarm horen', 8.5, 24],
+    ['ESP32-S3', 'verwerkt alles en stuurt het door via wifi', 24.5, 36],
+    ['Knoppen', 'alarm stoppen, muziek en wifi', 61, 56, 38, 44],
+    ['LED’s', 'blauw = werkt, groen = wifi, rood = alarm', 71, 80],
+    ['Voeding met batterijen', 'neemt over als de stroom uitvalt', 81.5, 41],
 ];
 ?>
 <!DOCTYPE html>
@@ -67,8 +70,8 @@ $onderdelen = [
 
             <section class="toestel">
                 <div class="toestel-foto">
-                    <img src="melder.jpg" width="920" height="650" alt="Het prototype van de Brand-Melder: printplaat met ESP32-S3, sensoren en luidspreker">
-                    <?php foreach ($onderdelen as $i => [$naam, $doet, $x, $y]) { ?><span style="left: <?php echo $x; ?>%; top: <?php echo $y; ?>%" aria-hidden="true"><?php echo $i + 1; ?></span><?php } ?>
+                    <img src="melder.jpg" width="1125" height="600" alt="De Brand-Melder: printplaat met ESP32-S3, sensoren, luidspreker, LED’s en voeding met batterijen">
+                    <?php foreach ($onderdelen as $i => $deel) { foreach (array_chunk(array_slice($deel, 2), 2) as [$x, $y]) { ?><span style="left: <?php echo $x; ?>%; top: <?php echo $y; ?>%" aria-hidden="true"><?php echo $i + 1; ?></span><?php } } ?>
                 </div>
                 <ol>
                     <?php foreach ($onderdelen as [$naam, $doet]) { ?><li><strong><?php echo $naam; ?></strong> <?php echo $doet; ?></li><?php } ?>

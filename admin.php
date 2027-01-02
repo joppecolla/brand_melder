@@ -8,12 +8,13 @@ $beginAlarm = 1000; // ppm, beginwaarde tot het bedrijf een eigen waarde ingeeft
 require 'db.php';
 date_default_timezone_set('Europe/Brussels');
 
-// ---------- Metingen van ALLE devices: laatste 24 uur, gemiddeld per tijdsblok ----------
+// ---------- Metingen van ALLE devices: laatste 24 uur of 7 dagen, gemiddeld per tijdsblok ----------
+$week = ($_GET['periode'] ?? '') === 'week';
 $pdo->exec("ALTER TABLE sensor_data ADD COLUMN IF NOT EXISTS melder_id text");
-$filter  = "melder_id IS NOT NULL AND created_at::timestamptz >= now() - interval '24 hours' AND co2 >= 300 AND temperatuur <> 0";
+$filter  = "melder_id IS NOT NULL AND created_at::timestamptz >= now() - interval '" . ($week ? '7 days' : '24 hours') . "' AND co2 >= 300 AND temperatuur <> 0";
 $spanMin = (float)$pdo->query("SELECT COALESCE(EXTRACT(EPOCH FROM (max(created_at::timestamptz) - min(created_at::timestamptz))) / 60, 0)
                                FROM sensor_data WHERE $filter")->fetchColumn();
-$blok    = $spanMin <= 90 ? 120 : ($spanMin <= 360 ? 600 : 1800);   // seconden per punt
+$blok    = $week ? 7200 : ($spanMin <= 90 ? 120 : ($spanMin <= 360 ? 600 : 1800));   // seconden per punt
 $pdo->exec("ALTER TABLE sensor_data ADD COLUMN IF NOT EXISTS mq2_spanning real");
 $pdo->exec("ALTER TABLE sensor_data ADD COLUMN IF NOT EXISTS luchtvochtigheid real");
 $historie = $pdo->query("SELECT melder_id, floor(EXTRACT(EPOCH FROM created_at::timestamptz) / $blok) * $blok AS blok,
@@ -36,7 +37,7 @@ foreach ($historie as $rij) {
     $v = $rij['v'] === null ? null : round((float)$rij['v'], 1);   // luchtvochtigheid in %
     if ($t < -10 || $t > 60 || $c > 5000) { continue; }
     $b = (int)$rij['blok'];
-    $blokken[$b] = date('H:i', $b);
+    $blokken[$b] = date($week ? 'd/m H:i' : 'H:i', $b);
     $perMelder[$rij['melder_id']][$b] = [$t, $c, (int)round((float)$rij['bat']), $g, $v];
     $gLaatst = $rij['g_laatst'] === null ? null : round((float)$rij['g_laatst'], 2);
     $laatste[$rij['melder_id']] = [$b, round((float)$rij['t_laatst'], 1), (int)$rij['c_laatst'], $gLaatst, $rij['v_laatst'] === null ? null : round((float)$rij['v_laatst'], 1)];
@@ -48,6 +49,10 @@ foreach ($laatste as $melder => [$b, $t, $c, $g, $v]) {
     $perMelder[$melder][$b][1] = $c;
     $perMelder[$melder][$b][3] = $g;
     $perMelder[$melder][$b][4] = $v;
+}
+// In de weekgrafiek krijgt elk tijdsblok zijn plaats, ook als er toen niets gemeten is
+if ($week && $blokken) {
+    for ($b = min(array_keys($blokken)); $b < max(array_keys($blokken)); $b += $blok) { $blokken[$b] ??= date('d/m H:i', $b); }
 }
 ksort($blokken);
 uksort($perMelder, fn($a, $b) => strnatcmp((string)$a, (string)$b));   // 1, 2, 10 in de juiste volgorde
@@ -220,13 +225,17 @@ function ico(string $n, string $extra = ''): string {
                 </section>
             </div>
             <!-- GRAFIEK -->
-            <div class="section-row" id="grafiek"><h3>Verloop per melder</h3><span>Laatste 24 uur</span></div>
+            <div class="section-row" id="grafiek"><h3>Verloop per melder</h3><span><?php echo ($week ? 'Laatste 7 dagen' : 'Laatste 24 uur') . ', gemiddelde per ' . ($week ? '2 uur' : (int)($blok / 60) . ' min'); ?></span></div>
             <section class="card">
                 <div class="chart-toolbar">
                     <div class="chart-head">
                         <div><small id="grafiekLabel">CO₂-gehalte</small><strong id="grafiekTitel">Alle melders</strong></div>
                     </div>
-                    <div class="segmented" role="tablist" aria-label="Meetwaarde">
+                    <form method="get" action="admin.php#grafiek" class="segmented" aria-label="Periode">
+                        <button name="periode" value="dag" <?php echo $week ? '' : 'class="active"'; ?>>24 uur</button>
+                        <button name="periode" value="week" <?php echo $week ? 'class="active"' : ''; ?>>7 dagen</button>
+                    </form>
+                    <div class="segmented" id="meetKeuze" role="tablist" aria-label="Meetwaarde">
                         <button type="button" class="active" data-meting="co2">CO₂</button>
                         <button type="button" data-meting="temp">Temperatuur</button>
                         <button type="button" data-meting="gas">Gas (MQ-2)</button>
@@ -482,7 +491,7 @@ function tekenGrafiek() {
     const zichtbaar = devices.filter(d => !verborgen.has(d.id));
     const n = tijden.length;
     if (!n) {
-        svg.append(el('text', {x: B / 2, y: H / 2, 'text-anchor': 'middle', class: 'axis'}, 'Nog geen metingen in de laatste 24 uur'));
+        svg.append(el('text', {x: B / 2, y: H / 2, 'text-anchor': 'middle', class: 'axis'}, 'Nog geen metingen in deze periode'));
         return;
     }
     let alle = zichtbaar.flatMap(d => d[meting]).filter(v => v !== null);
@@ -552,8 +561,8 @@ devices.forEach(d => {
     legende.append(b);
 });
 
-document.querySelectorAll('.segmented button').forEach(b => b.addEventListener('click', () => {
-    document.querySelectorAll('.segmented button').forEach(x => x.classList.toggle('active', x === b));
+document.querySelectorAll('#meetKeuze button').forEach(b => b.addEventListener('click', () => {
+    document.querySelectorAll('#meetKeuze button').forEach(x => x.classList.toggle('active', x === b));
     meting = b.dataset.meting;
     tekenGrafiek();
 }));

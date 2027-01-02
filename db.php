@@ -31,6 +31,13 @@ $pdo->exec("CREATE TABLE IF NOT EXISTS melder_koppel (
     aangemaakt_op timestamptz NOT NULL DEFAULT now()
 )");
 
+// Per melder de geheime sleutel (als hash) waarmee de ESP bewijst wie hij is; api.php vult hem in
+$pdo->exec("CREATE TABLE IF NOT EXISTS melder_sleutel (
+    melder_id      text PRIMARY KEY,
+    sleutel_hash   text,
+    toegelaten_tot timestamptz
+)");
+
 // Na inloggen/registreren: terug naar de koppelpagina als er eerst een QR gescand werd
 function naLoginUrl(): string {
     return isset($_SESSION['koppel_code']) ? 'koppel.php?code=' . urlencode($_SESSION['koppel_code']) : 'dashBoard.php';

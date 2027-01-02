@@ -30,7 +30,7 @@ CREATE TABLE IF NOT EXISTS sensor_data (
     co2              integer,                            -- ppm eCO2
     mq2_raw          integer,                            -- ruwe ADC-waarde (0-4095)
     mq2_spanning     real,                               -- volt aan de uitgang van de MQ-2
-    batterij         integer,                            -- niet gebruikt: de melder werkt op netstroom
+    batterij         integer,                            -- niet gebruikt: de melder meet zijn batterijniveau niet
     alarm            boolean NOT NULL DEFAULT false,
     gedempt          boolean NOT NULL DEFAULT false,
     created_at       timestamptz NOT NULL DEFAULT now()
@@ -45,7 +45,7 @@ CREATE TABLE IF NOT EXISTS meldingen (
     created_at timestamptz NOT NULL DEFAULT now()
 );
 
--- De tabellen gebruikers, login_pogingen, melder_koppel, melder_namen, melder_bediening
+-- De tabellen gebruikers, login_pogingen, melder_koppel, melder_sleutel, melder_namen, melder_bediening
 -- en melder_toestand maakt de website zelf aan bij het eerste gebruik.
 
 -- Admin maken: registreer eerst een account op de website, voer daarna dit uit met jouw e-mailadres:
