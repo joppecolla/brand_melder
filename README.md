@@ -41,7 +41,7 @@ De ESP32 beslist zelf of er alarm is. Hij heeft daar geen wifi of server voor no
 
 De alarmgrens ligt telkens hoger dan de waarde waarop het alarm stopt. Zo gaat het alarm niet voortdurend aan en uit rond de grens.
 
-**De MQ-2 geeft in schone lucht bijna 0 V.** Dat is normaal bij onze opstelling. Bij rook stijgt de spanning. Daarom ligt de grens op 0,3 V. De melder meet rook elke seconde en geeft alarm na drie metingen na elkaar boven de grens, zodat één piek geen vals alarm geeft. De sensor moet na het opstarten 3 minuten opwarmen en geeft in die tijd geen alarm.
+**De MQ-2 geeft in schone lucht bijna 0 V.** Dat is normaal bij onze opstelling. Bij rook stijgt de spanning. Daarom ligt de grens op 0,3 V. De melder meet rook elke seconde en geeft alarm na drie metingen na elkaar boven de grens, zodat één piek geen vals alarm geeft. De sensor moet na het opstarten 3 minuten opwarmen en geeft in die tijd geen alarm. De CO₂-sensor (ENS160) warmt ook 3 minuten op en geeft dan evenmin alarm, want hij kan in die tijd te hoge waarden meten. Het temperatuuralarm werkt wel meteen.
 
 ### Wat gebeurt er bij een alarm?
 
@@ -53,9 +53,9 @@ De alarmgrens ligt telkens hoger dan de waarde waarop het alarm stopt. Zo gaat h
 
 | Knop | Functie |
 |---|---|
-| Knop 1 | Stopt het alarm vijf minuten lang en stopt de muziek, ook op de website |
+| Knop 1 | Stopt het alarm vijf minuten lang en stopt de muziek, ook op de website. Komt er intussen een ander gevaar bij, dan gaat het alarm toch opnieuw af |
 | Knop 2 | Speelt een willekeurig liedje, ook zichtbaar op de website (niet tijdens een alarm) |
-| Knop 1 + 2 | Zet de wifi aan of uit; de melder blijft meten en alarm geven |
+| Knop 1 + 2 | Zet de wifi aan of uit; de melder blijft meten en alarm geven, maar stuurt bewust geen mails, ook niet achteraf |
 
 ### LED's
 
@@ -219,7 +219,7 @@ Vanaf dan weigert de website berichten voor deze melder zonder de juiste sleutel
 | Pagina | Wat je er doet |
 |---|---|
 | **Dashboard** | Laatste metingen per melder, grafieken van de laatste 24 uur, meldingen, muziek, liedje en volume, melders een naam geven of ontkoppelen |
-| **Admin** | Alarmgrenzen en verzendinterval instellen, grafiek van alle melders en een tabel met de metingen van de laatste 14 dagen, te filteren per melder |
+| **Admin** | Alarmgrenzen en verzendinterval instellen, grafiek van alle melders over 24 uur of 7 dagen en een tabel met de metingen van de laatste 14 dagen, te filteren per melder |
 | **QR-codes** | Koppelcodes maken, vernieuwen en afdrukken, melders beveiligen met een sleutel (alleen admin) |
 
 Een gewone gebruiker ziet alleen de melders die hij zelf gekoppeld heeft.
@@ -314,9 +314,9 @@ De server antwoordt met de instellingen voor die melder:
 | Metingen bewaren zonder verbinding | De melder onthoudt tot 720 metingen en stuurt ze later na met het juiste tijdstip | `stuurBufferNa()`, `bewaarMeting()` |
 | Beveiligde sensornode | Geheime sleutel per melder, toegelaten door de admin | `laadSleutel()`, `sleutelKlopt()` |
 | Noodvoeding | Batterijen nemen over bij een stroompanne | Voedingsbord |
-| Zelfherstel | Een watchdog herstart de melder als hij 60 seconden vastloopt; de wifi blijft hij zelf opnieuw proberen | `startWatchdog()`, `loop()` |
+| Zelfherstel | Een watchdog herstart de melder als hij 60 seconden vastloopt; wifi, sensoren en mp3-speler blijft hij zelf opnieuw proberen | `startWatchdog()`, `herstelSensoren()`, `herstelMp3()` |
 | Uitgebreid dashboard | Trends, alarmgrens in de grafiek en filter per melder | `admin.php` |
-| Historiek | Grafieken van 24 uur en een tabel van 14 dagen | `dashBoard.php`, `admin.php` |
+| Historiek | Grafieken van 24 uur en 7 dagen en een tabel van 14 dagen | `dashBoard.php`, `admin.php` |
 | Docker | De website draait in een container | `Dockerfile` |
 | Automatisch uitrollen | Een push naar `main` zet de nieuwe versie online | Render |
 
